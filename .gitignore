@@ -1,0 +1,8 @@
+# build output
+target/
+
+# archive of the replaced UI, kept locally only
+app/qml-old/
+
+# cargo package leftovers
+engine/Cargo.toml.orig

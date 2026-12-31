@@ -1,0 +1,669 @@
+import QtQuick
+import QtQuick.Window
+import QtCore
+import com.glassplayer.app
+
+Window {
+    id: win
+    width: ui.w
+    height: ui.h
+    minimumWidth: 780
+    minimumHeight: 500
+    visible: !ui.mini
+    color: "transparent"
+    title: store.playing && store.track ? store.track.name + " - wmpotify" : "wmpotify"
+
+    onWidthChanged: if (visibility === Window.Windowed) ui.w = width
+    onHeightChanged: if (visibility === Window.Windowed) ui.h = height
+
+    Settings {
+        id: ui
+        category: "ui"
+        property int w: 1150
+        property int h: 680
+        property bool listPane: true
+        property string npMode: "bars"      // "art" or "bars"
+        property bool npLyrics: false
+        property bool mini: false
+        property int tab: 1                 // 0 now playing, 1 library
+        property string paneTab: "play"     // list pane: "play" or "lyrics"
+        property string lastPage: "home"
+        property bool keepPlaying: false    // keep music going after the window closes
+        property string themeMode: "system" // system, light, dark
+        property real rowScale: 1.0         // song lists: size of rows and text
+        property int rowGap: 0              // song lists: extra space between rows (px)
+    }
+
+    property string themeOverride: ""
+    Binding {
+        target: Theme
+        property: "dark"
+        value: {
+            var m = win.themeOverride !== "" ? win.themeOverride : ui.themeMode;
+            if (m === "dark")
+                return true;
+            if (m === "light")
+                return false;
+            return Qt.styleHints.colorScheme === Qt.ColorScheme.Dark;
+        }
+    }
+
+    Connections {
+        target: Qt.application
+        function onAboutToQuit() {
+            if (!ui.keepPlaying)
+                backend.stopEngine();
+        }
+    }
+
+    Backend {
+        id: backend
+        onReply: (tag, ok, data) => store.handle(tag, ok, data)
+        onEngineStateChanged: {
+            if (engineState === "ready")
+                store.onReady();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Shared state: playback, library data, navigation
+    // ------------------------------------------------------------------
+    QtObject {
+        id: store
+        property var cbs: ({})
+        property int seq: 0
+
+        // playback
+        property bool hasPlayback: false
+        property bool playing: false
+        property var track: null          // { id, uri, name, artists, artistId, album, albumId, image, durationMs }
+        property real progressMs: 0
+        property real progressAt: 0       // Date.now() when progressMs was read
+        property int volume: 70
+        property bool shuffle: false
+        property string repeat: "off"
+        property string contextUri: ""
+        property string deviceName: ""
+        property string lastTrackId: ""
+        property int volumeHoldUntil: 0
+        property real seekHoldUntil: 0
+
+        // library
+        property var playlists: []
+        property string userName: ""
+        property var liked: []
+        property var likedSet: ({})
+        property bool likedLoaded: false
+        property var albums: []
+        property var artists: []
+        property var top: []
+        property var queue: []
+
+        // navigation
+        property var history: []
+        property int histPos: -1
+        property var page: ({ kind: "home", title: "Home" })
+
+        property string toast: ""
+
+        function request(obj, cb) {
+            seq += 1;
+            var tag = "r" + seq;
+            if (cb)
+                cbs[tag] = cb;
+            backend.call(tag, typeof obj === "string" ? JSON.stringify(obj) : JSON.stringify(obj));
+        }
+
+        function handle(tag, ok, data) {
+            var cb = cbs[tag];
+            if (!cb)
+                return;
+            delete cbs[tag];
+            var parsed = null;
+            if (ok && data.length > 0) {
+                try {
+                    parsed = JSON.parse(data);
+                } catch (e) {
+                    parsed = data;
+                }
+            }
+            cb(ok, parsed, data);
+        }
+
+        function say(msg) {
+            toast = msg;
+            toastTimer.restart();
+        }
+
+        // ---- conversions --------------------------------------------
+        function trackRow(t) {
+            if (!t)
+                return null;
+            var id = Theme.bareId(t.id);
+            return {
+                id: id,
+                uri: "spotify:track:" + id,
+                name: t.name || "",
+                artists: Theme.artistNames(t.artists),
+                artistId: t.artists && t.artists.length ? Theme.bareId(t.artists[0].id) : "",
+                album: t.album ? t.album.name : "",
+                albumId: t.album ? Theme.bareId(t.album.id) : "",
+                image: t.album ? (t.album.image || Theme.bestImage(t.album.images, 300)) : "",
+                durationMs: t.duration_ms !== undefined ? t.duration_ms : Theme.durMs(t.duration),
+                explicit: !!t.explicit
+            };
+        }
+        function rows(list) {
+            var out = [];
+            if (!list)
+                return out;
+            for (var i = 0; i < list.length; i++) {
+                var r = trackRow(list[i]);
+                if (r)
+                    out.push(r);
+            }
+            return out;
+        }
+        function itemCard(kind, o) {
+            var sub = "";
+            if (kind === "album")
+                sub = Theme.artistNames(o.artists) + (o.release_date ? " \u2022 " + String(o.release_date).substring(0, 4) : "");
+            else if (kind === "playlist")
+                sub = o.owner ? "by " + o.owner[0] : "";
+            else if (kind === "artist")
+                sub = "Artist";
+            return { kind: kind, id: Theme.bareId(o.id), name: o.name || "", sub: sub, image: o.image || Theme.bestImage(o.images, 300) };
+        }
+        function cards(kind, list) {
+            var out = [];
+            if (!list)
+                return out;
+            for (var i = 0; i < list.length; i++)
+                if (list[i])
+                    out.push(itemCard(kind, list[i]));
+            return out;
+        }
+
+        // ---- engine life cycle ---------------------------------------
+        function onReady() {
+            pollPlayback();
+            loadLibrary();
+        }
+
+        function loadLibrary() {
+            request({ Get: { Key: "UserPlaylists" } }, function (ok, d) {
+                if (ok && d) {
+                    var list = [];
+                    for (var i = 0; i < d.length; i++) {
+                        var p = d[i].Playlist ? d[i].Playlist : d[i];
+                        if (p && p.id)
+                            list.push(itemCard("playlist", p));
+                    }
+                    playlists = list;
+                    // the most common playlist owner (other than Spotify) is the user
+                    var counts = {}, best = "", bn = 0;
+                    for (var k = 0; k < d.length; k++) {
+                        var pl = d[k].Playlist ? d[k].Playlist : d[k];
+                        var o = pl && pl.owner ? pl.owner[0] : "";
+                        if (o && o !== "Spotify") {
+                            counts[o] = (counts[o] || 0) + 1;
+                            if (counts[o] > bn) { bn = counts[o]; best = o; }
+                        }
+                    }
+                    userName = best;
+                }
+            });
+            request({ Get: { Key: "UserLikedTracks" } }, function (ok, d) {
+                if (ok && d) {
+                    liked = rows(d);
+                    var s = {};
+                    for (var i = 0; i < liked.length; i++)
+                        s[liked[i].id] = true;
+                    likedSet = s;
+                    likedLoaded = true;
+                }
+            });
+        }
+
+        function ensure(kind) {
+            if (kind === "albums" && albums.length === 0)
+                request({ Get: { Key: "UserSavedAlbums" } }, function (ok, d) { if (ok && d) albums = cards("album", d); });
+            if (kind === "artists" && artists.length === 0)
+                request({ Get: { Key: "UserFollowedArtists" } }, function (ok, d) { if (ok && d) artists = cards("artist", d); });
+            if (kind === "top" && top.length === 0)
+                request({ Get: { Key: "UserTopTracks" } }, function (ok, d) { if (ok && d) top = rows(d); });
+        }
+
+        // ---- playback -------------------------------------------------
+        property bool pollBusy: false
+        function pollPlayback() {
+            if (pollBusy || backend.engineState !== "ready")
+                return;
+            pollBusy = true;
+            request({ Get: { Key: "Playback" } }, function (ok, p) {
+                pollBusy = false;
+                if (!ok) {
+                    return;
+                }
+                applyPlayback(p);
+            });
+        }
+
+        function applyPlayback(p) {
+            if (!p || typeof p !== "object") {
+                hasPlayback = false;
+                playing = false;
+                return;
+            }
+            hasPlayback = true;
+            playing = !!p.is_playing;
+            if (Date.now() > seekHoldUntil) {
+                progressMs = p.progress_ms !== undefined && p.progress_ms !== null ? p.progress_ms : 0;
+                progressAt = Date.now();
+            }
+            shuffle = !!p.shuffle_state;
+            repeat = p.repeat_state || "off";
+            contextUri = p.context ? (p.context.uri || "") : "";
+            if (p.device) {
+                deviceName = p.device.name || "";
+                if (Date.now() > volumeHoldUntil && p.device.volume_percent !== undefined && p.device.volume_percent !== null)
+                    volume = p.device.volume_percent;
+            }
+            var t = p.item ? trackRow(p.item) : null;
+            if (t && p.item.album && p.item.album.images)
+                t.image = Theme.bestImage(p.item.album.images, 640);
+            if (!t) {
+                track = null;
+                return;
+            }
+            if (t.id !== lastTrackId) {
+                lastTrackId = t.id;
+                track = t;
+                refreshQueue();
+            }
+        }
+
+        function position() {
+            if (!playing)
+                return progressMs;
+            return Math.min(track ? track.durationMs : 0, progressMs + (Date.now() - progressAt));
+        }
+
+        function cmd(c, after) {
+            request({ Playback: c }, function (ok, d, raw) {
+                if (!ok)
+                    say(friendly(raw));
+                refreshSoon.restart();
+                if (after)
+                    after(ok);
+            });
+        }
+        function friendly(raw) {
+            if (!raw)
+                return "Something went wrong.";
+            if (raw.indexOf("no active playback") >= 0 || raw.indexOf("NO_ACTIVE_DEVICE") >= 0)
+                return "Nothing is playing yet. Pick a song in the Library.";
+            if (raw === "engine-down")
+                return "The player engine is not running.";
+            if (raw === "engine-timeout")
+                return "Spotify is taking a long time to answer.";
+            return raw.length > 160 ? raw.substring(0, 160) + "\u2026" : raw;
+        }
+        function playPause() {
+            if (!hasPlayback && liked.length > 0) {
+                playUris(liked, 0);
+                return;
+            }
+            playing = !playing;
+            progressMs = position();
+            progressAt = Date.now();
+            cmd("PlayPause");
+        }
+        function stop() {
+            cmd("Pause", function () { cmd({ SeekTo: 0 }); });
+            playing = false;
+            progressMs = 0;
+        }
+        function skipReset() {
+            progressMs = 0;
+            progressAt = Date.now();
+            seekHoldUntil = Date.now() + 800;
+            refreshLater.restart();
+        }
+        function next() { skipReset(); cmd("Next"); }
+        function previous() { skipReset(); cmd("Previous"); }
+        function toggleShuffle() { shuffle = !shuffle; cmd("Shuffle"); }
+        function cycleRepeat() {
+            repeat = repeat === "off" ? "context" : (repeat === "context" ? "track" : "off");
+            cmd("Repeat");
+        }
+        function seekTo(ms) {
+            progressMs = ms;
+            progressAt = Date.now();
+            seekHoldUntil = Date.now() + 1500;
+            cmd({ SeekTo: Math.round(ms) });
+        }
+        function setVolume(v) {
+            volume = v;
+            volumeHoldUntil = Date.now() + 2500;
+            cmd({ Volume: { percent: v, is_offset: false } });
+        }
+        property int premute: 70
+        function toggleMute() {
+            if (volume > 0) {
+                premute = volume;
+                setVolume(0);
+            } else {
+                setVolume(premute > 0 ? premute : 50);
+            }
+        }
+
+        function playContext(kind, id, offsetUri) {
+            var ct = kind === "playlist" ? "Playlist" : (kind === "album" ? "Album" : "Artist");
+            var c = { StartContext: { context_type: ct, id_or_name: { Id: id }, shuffle: shuffle } };
+            if (offsetUri)
+                c.StartContext.offset_uri = offsetUri;
+            cmd(c);
+            say("Starting\u2026");
+        }
+        // play a list of rows starting at index; keeps the request under the engine's size limit
+        function playUris(list, index) {
+            var start = Math.max(0, index - 200);
+            var end = Math.min(list.length, start + 1200);
+            var uris = [];
+            for (var i = start; i < end; i++)
+                uris.push(list[i].uri);
+            cmd({ StartUris: { uris: uris, offset_uri: list[index] ? list[index].uri : null } });
+            say("Starting\u2026");
+        }
+        function addToQueue(row) {
+            request({ Queue: { uri: row.uri } }, function (ok, d, raw) {
+                say(ok ? "Added \u201c" + row.name + "\u201d to the queue." : friendly(raw));
+                if (ok)
+                    refreshQueue();
+            });
+        }
+        function isLiked(id) { return likedSet[id] === true; }
+        function setLiked(row, save) {
+            request({ SaveTrack: { id: row.id, save: save } }, function (ok, d, raw) {
+                if (!ok) {
+                    say(friendly(raw));
+                    return;
+                }
+                var s = Object.assign({}, likedSet);
+                if (save) {
+                    s[row.id] = true;
+                    var l = liked.slice();
+                    l.unshift(row);
+                    liked = l;
+                } else {
+                    delete s[row.id];
+                    liked = liked.filter(function (r) { return r.id !== row.id; });
+                }
+                likedSet = s;
+            });
+        }
+
+        function refreshQueue() {
+            request({ Get: { Key: "Queue" } }, function (ok, q) {
+                if (ok && q && q.queue)
+                    queue = rows(q.queue.slice(0, 50));
+            });
+        }
+
+        // ---- navigation -----------------------------------------------
+        function go(p) {
+            var h = history.slice(0, histPos + 1);
+            h.push(p);
+            if (h.length > 50)
+                h.shift();
+            history = h;
+            histPos = h.length - 1;
+            page = p;
+            ui.tab = 1;
+            if (["home", "liked", "albums", "artists", "top", "playlists"].indexOf(p.kind) >= 0)
+                ui.lastPage = p.kind;
+        }
+        function back() {
+            if (histPos > 0) {
+                histPos -= 1;
+                page = history[histPos];
+            }
+        }
+        function forward() {
+            if (histPos < history.length - 1) {
+                histPos += 1;
+                page = history[histPos];
+            }
+        }
+        function openItem(card) {
+            go({ kind: card.kind, id: card.id, title: card.name });
+        }
+    }
+
+    Timer {
+        id: pollTimer
+        running: backend.engineState === "ready"
+        repeat: true
+        interval: store.playing ? 1000 : 3000
+        triggeredOnStart: true
+        onTriggered: store.pollPlayback()
+    }
+    Timer {
+        id: refreshSoon
+        interval: 250
+        onTriggered: store.pollPlayback()
+    }
+    Timer {
+        id: refreshLater
+        interval: 900
+        onTriggered: store.pollPlayback()
+    }
+    Timer {
+        id: toastTimer
+        interval: 3500
+        onTriggered: store.toast = ""
+    }
+
+    // debug aid: `glassplayer --snapshot=/path/prefix` saves window images every 4 s
+    Timer {
+        id: snapTimer
+        property string prefix: ""
+        property int n: 0
+        interval: 4000
+        repeat: true
+        onTriggered: {
+            n += 1;
+            var f = prefix + n + ".png";
+            var ok = (ui.mini ? miniWin : win).contentItem.grabToImage(function (r) { console.log("snapshot", f, r.saveToFile(f)); });
+            if (!ok)
+                console.log("snapshot failed: window not exposed");
+            if (n >= 12)
+                stop();
+        }
+    }
+
+    Component.onCompleted: {
+        var args = Qt.application.arguments;
+        var tabArg = -1;
+        for (var a = 0; a < args.length; a++) {
+            if (args[a].indexOf("--theme=") === 0)
+                win.themeOverride = args[a].substring(8);
+            if (args[a] === "--mini")
+                ui.mini = true;
+            if (args[a].indexOf("--mini=") === 0) {      // --mini=WxH (testing)
+                var wh = args[a].substring(7).split("x");
+                miniResize.w = parseInt(wh[0]);
+                miniResize.h = parseInt(wh[1]);
+                ui.mini = true;
+                miniResize.start();                     // resize once the window is up
+            }
+            if (args[a].indexOf("--tab=") === 0)
+                tabArg = parseInt(args[a].substring(6));
+            if (args[a].indexOf("--snapshot=") === 0) {
+                snapTimer.prefix = args[a].substring(11);
+                snapTimer.start();
+            }
+        }
+        var titles = { home: "Home", liked: "Liked Songs", albums: "Albums", artists: "Artists", top: "Top Tracks", playlists: "Playlists" };
+        var keepTab = tabArg >= 0 ? tabArg : 1;
+        store.go({ kind: "home", title: "Home" });
+        for (var o = 0; o < args.length; o++)          // --open=kind:id (testing)
+            if (args[o].indexOf("--open=") === 0) {
+                var kv = args[o].substring(7).split(":");
+                store.go({ kind: kv[0], id: kv[1], title: "" });
+            }
+        ui.tab = keepTab;
+        backend.startEngine();
+    }
+
+    // ------------------------------------------------------------------
+    // Layout (WMPotify Aero): top bar, main view + right pane, glass player bar
+    // ------------------------------------------------------------------
+    Item {
+        anchors.fill: parent
+        focus: true
+        Keys.onSpacePressed: store.playPause()
+
+        TopBar {
+            id: topBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+        }
+
+        Item {
+            id: mainArea
+            anchors.top: topBar.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: playerBar.top
+
+            Pages {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: side.visible ? side.left : parent.right
+                visible: ui.tab === 1
+            }
+            NowPlayingStage {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: side.visible ? side.left : parent.right
+                visible: ui.tab !== 1
+                lyrics: ui.tab === 2
+            }
+            SidePane {
+                id: side
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 282
+                visible: ui.listPane && win.width > 860
+            }
+            // dark outline where the client area meets the glass
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.wmpFrameLine }
+        }
+
+        // Aero glass behind the player bar, like the window frame: KWin blurs
+        // the desktop under it, a light smoke tint, a soft sheen on the upper
+        // half, a bright edge on top and a dark one at the window bottom.
+        Item {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: playerBar.height
+            Rectangle { anchors.fill: parent; color: Theme.glassTint }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: parent.height * 0.48
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, Theme.dark ? 0.10 : 0.22) }
+                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, Theme.dark ? 0.03 : 0.06) }
+                }
+            }
+            Rectangle { width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, Theme.dark ? 0.18 : 0.55) }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(0, 0, 0, 0.35) }
+        }
+        PlayerBar {
+            id: playerBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+        }
+
+        // toast message
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: playerBar.top
+            anchors.bottomMargin: 12
+            visible: store.toast !== ""
+            width: toastText.implicitWidth + 28
+            height: 26
+            radius: 3
+            border.color: Theme.tipEdge
+            gradient: Gradient {
+                GradientStop { position: 0; color: Theme.tip0 }
+                GradientStop { position: 1; color: Theme.tip1 }
+            }
+            Text { id: toastText; anchors.centerIn: parent; text: store.toast; font.family: Theme.font; font.pixelSize: 12; color: Theme.tipText }
+        }
+
+        // options menu under the user button
+        MouseArea {
+            anchors.fill: parent
+            visible: optionsMenu.visible
+            z: 49
+            onClicked: optionsMenu.visible = false
+        }
+        Rectangle {
+            id: optionsMenu
+            visible: false
+            z: 50
+            x: parent.width - width - 8
+            y: topBar.height - 2
+            width: 250
+            height: optCol.implicitHeight + 6
+            color: Theme.menu
+            border.color: Theme.menuEdge
+            Column {
+                id: optCol
+                anchors.fill: parent
+                anchors.margins: 3
+                MenuItemLite { text: (ui.themeMode === "system" ? "\u2022 " : "    ") + "Theme: follow system"; onClicked: { ui.themeMode = "system"; optionsMenu.visible = false; } }
+                MenuItemLite { text: (ui.themeMode === "light" ? "\u2022 " : "    ") + "Theme: Aero light"; onClicked: { ui.themeMode = "light"; optionsMenu.visible = false; } }
+                MenuItemLite { text: (ui.themeMode === "dark" ? "\u2022 " : "    ") + "Theme: Aero dark"; onClicked: { ui.themeMode = "dark"; optionsMenu.visible = false; } }
+                Rectangle { width: parent.width; height: 1; color: Theme.divider }
+                MenuItemLite { text: (ui.listPane ? "\u2713 " : "    ") + "Show list pane"; onClicked: { ui.listPane = !ui.listPane; optionsMenu.visible = false; } }
+                MenuItemLite { text: "    Switch to mini player"; onClicked: { ui.mini = true; optionsMenu.visible = false; } }
+                MenuItemLite { text: (ui.keepPlaying ? "\u2713 " : "    ") + "Keep playing after closing"; onClicked: { ui.keepPlaying = !ui.keepPlaying; optionsMenu.visible = false; } }
+                Rectangle { width: parent.width; height: 1; color: Theme.divider }
+                MenuItemLite { text: "    Refresh library"; onClicked: { store.albums = []; store.artists = []; store.top = []; store.loadLibrary(); store.ensure(store.page.kind); optionsMenu.visible = false; } }
+                MenuItemLite { text: "    Restart player engine"; onClicked: { backend.restartEngine(); optionsMenu.visible = false; } }
+                MenuItemLite { text: "    Sign out"; onClicked: { backend.signOut(); optionsMenu.visible = false; } }
+                MenuItemLite { text: "    Stop music and quit"; onClicked: { backend.stopEngine(); Qt.quit(); } }
+            }
+        }
+
+        SignInView {
+            anchors.fill: parent
+            visible: ["signin", "authenticating", "error", "stopped"].indexOf(backend.engineState) >= 0
+            z: 100
+        }
+    }
+
+    Timer {
+        id: miniResize
+        property int w: 0
+        property int h: 0
+        interval: 1200
+        onTriggered: { miniWin.width = w; miniWin.height = h; }
+    }
+
+    MiniPlayer {
+        id: miniWin
+        visible: ui.mini
+        onRestore: ui.mini = false
+    }
+}
