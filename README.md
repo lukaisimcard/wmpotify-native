@@ -4,7 +4,7 @@
 
 # wmpotify-native
 
-**A native Spotify client for Linux, written in Rust, that looks like Windows Media Player 11 / 12.**
+**A native Spotify client for Linux and Windows, written in Rust, that looks like Windows Media Player 11 / 12.**
 
 It started life as [WMPotify](https://github.com/Ingan121/WMPotify), a theme for
 [Spicetify](https://spicetify.app/) by **Ingan121**. wmpotify-native rebuilds that theme
@@ -13,7 +13,8 @@ as its own lightweight app: no Electron, no web view, no Spotify desktop client.
 [![License: MIT](https://img.shields.io/badge/license-MIT-2b7a78.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white)
 ![Qt 6](https://img.shields.io/badge/Qt-6-41cd52?logo=qt&logoColor=white)
-![Platform](https://img.shields.io/badge/platform-Linux%20(KDE%20Plasma)-1d6fa5?logo=linux&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-KDE%20Plasma-1d6fa5?logo=linux&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4?logo=windows&logoColor=white)
 ![Spotify Premium](https://img.shields.io/badge/needs-Spotify%20Premium-1db954)
 
 </div>
@@ -75,6 +76,8 @@ Web API requests.
 - **Media keys and desktop widgets** through MPRIS, with instant updates
 - **Discord status**: "Listening to" with cover art, title, artist and a progress bar
   (turn it off under *Options → Show on Discord*)
+- **Settings** for the app and for Spotify playback (audio quality, normalization,
+  autoplay, disk cache, Spotify Connect name)
 - Opens straight to Home, with no splash screen
 
 ## Sign in and Discord
@@ -97,11 +100,16 @@ Discord*. Discord's desktop, Flatpak, Snap and Vesktop installs are supported.
 
 ## Requirements
 
-- Linux, x86_64. Made for **KDE Plasma 6** (glass blur uses KWin); other desktops work
+**All platforms:** a **Spotify Premium** account (needed for streaming through librespot).
+
+**Windows:** Windows 10 or 11, 64-bit. Everything else is included in the download.
+
+**Linux:**
+
+- x86_64. Made for **KDE Plasma 6** (glass blur uses KWin); other desktops work
   without the blur.
 - The prebuilt release needs glibc 2.39 or newer (Arch / CachyOS, Fedora 40+,
   Ubuntu 24.04+). On older systems, build from source.
-- **Spotify Premium** (needed for streaming through librespot)
 - Qt 6 (base, declarative, svg), KDE Frameworks 6 KWindowSystem, OpenSSL 3,
   PulseAudio or PipeWire, `curl` and `tar`
 - Optional: the *Segoe UI* font for the most authentic look
@@ -114,7 +122,19 @@ sudo pacman -S qt6-base qt6-declarative qt6-svg kwindowsystem curl tar
 
 ## Install
 
-### From a release
+### Windows
+
+1. Download `wmpotify-native-<version>-windows-x64.zip` from [Releases](../../releases).
+2. Unzip it anywhere, for example to `C:\Program Files\wmpotify-native` or your
+   Documents folder.
+3. Open `wmpotify-native.exe` and sign in to Spotify in the browser window that opens.
+   The first start downloads the WMPotify skin (about 2 MB).
+
+Windows may warn that the app is from an unknown publisher, because it isn't
+code-signed. Click *More info → Run anyway*. Settings live in
+`%APPDATA%\wmpotify-native`, sign-in and caches in `%LOCALAPPDATA%\wmpotify-native`.
+
+### Linux
 
 1. Download `wmpotify-native-<version>-x86_64-linux.tar.gz` from
    [Releases](../../releases) and unpack it.
@@ -127,7 +147,7 @@ sudo pacman -S qt6-base qt6-declarative qt6-svg kwindowsystem curl tar
 3. Open **wmpotify-native** from your app menu and sign in to Spotify in the browser
    window that opens.
 
-### From source
+### From source (Linux)
 
 You need a Rust toolchain (1.85 or newer) and the Qt 6 / KF6 development packages.
 
@@ -181,9 +201,13 @@ Settings are in `~/.config/wmpotify-native`. Sign-in, caches and the skin are in
 app/       the client: Rust + CXX-Qt, QML interface in app/qml
 engine/    playback engine: modified spotify_player 0.25.1 (librespot), runs as a daemon
 assets/    icon
-packaging/ desktop entry
-install.sh per-user installer
+packaging/ Linux desktop entry, Windows icon resource
+install.sh per-user Linux installer
+.github/   Windows build (GitHub Actions)
 ```
+
+The Windows version is built by GitHub Actions (`.github/workflows/windows.yml`) with
+Qt 6 for MSVC; see that file to build it yourself.
 
 The app talks to the engine over a local UDP socket. Changes made to spotify_player are
 marked with `wmpotify-native:` comments.

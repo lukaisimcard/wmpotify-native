@@ -48,6 +48,10 @@ jobs:
           Copy-Item engine/target/release/spotify_player.exe $out/wmpotify-native-engine.exe
           windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw `
             --qmldir app/qml "$out/wmpotify-native.exe"
+          # keep the download lean: drop debug tooling and QML modules the app never imports
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue `
+            "$out/qmltooling", "$out/qml/QtQuick/Particles", "$out/qml/QtQuick/LocalStorage", `
+            "$out/qml/QtQuick/Dialogs", "$out/qml/QtQuick/VectorImage"
           Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md $out/
           Copy-Item engine/LICENSE "$out/LICENSE.spotify_player"
           $ver = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "dev" }
