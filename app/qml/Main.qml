@@ -606,31 +606,76 @@ Window {
         }
         function next() { skipReset(); cmd("Next"); }
         function previous() { skipReset(); cmd("Previous"); }
-        function toggleShuffle() {
-            if (smartOn) {                      // Smart Shuffle on: the click turns it off
-                smartOn = false;
-                shuffle = false;
-                cmd({ SetShuffle: false });
-                return;
-            }
-            shuffle = !shuffle;
-            cmd({ SetShuffle: shuffle });
-        }
-
-        // ---- Smart Shuffle --------------------------------------------
-        // Like Spotify's: the list in random order with a recommended song
-        // after every three. Recommendations come from Spotify's own radio,
-        // seeded with a few songs from the list.
+        // ---- shuffle: one button, Off -> Shuffle -> Smart Shuffle -> Off ----
+        // Changing the mode never changes the current song: it keeps playing
+        // where it is and only what comes next is reordered.
+        // Smart Shuffle (as in Spotify): the list in random order with a
+        // recommended song (Spotify radio, seeded by the list) after every three.
         property bool smartOn: false
         property var smartIds: ({})         // ids of the recommended songs
-        function smartShuffle(list) {
-            if (!list || !list.length)
-                return;
-            var own = list.slice();
-            for (var i = own.length - 1; i > 0; i--) {
-                var j = Math.floor(Math.random() * (i + 1));
-                var t = own[i]; own[i] = own[j]; own[j] = t;
+        property var playingList: []        // rows of what was started from a page, in order
+        property var smartBase: []          // the list Smart Shuffle was made from, in order
+        readonly property string shuffleMode: smartOn ? "smart" : (shuffle ? "shuffle" : "off")
+        function toggleShuffle() { cycleShuffle(); }
+        function cycleShuffle() {
+            if (smartOn) {                      // Smart Shuffle -> off: back to the list's order
+                smartOn = false;
+                shuffle = false;
+                smartIds = ({});
+                if (smartBase.length)
+                    reloadKeepingSong(smartBase);
+                cmd({ SetShuffle: false });
+                say("Shuffle off");
+            } else if (shuffle) {               // Shuffle -> Smart Shuffle
+                currentList(function (list) {
+                    if (!list.length) {
+                        say("Smart Shuffle needs a playlist, album or song list playing");
+                        return;
+                    }
+                    smartBase = list;
+                    makeSmart(list, function (mixed) {
+                        shuffle = false;            // the mixed order is already random
+                        cmd({ SetShuffle: false });
+                        smartOn = true;
+                        reloadKeepingSong(mixed);
+                    });
+                });
+            } else {                            // off -> Shuffle
+                shuffle = true;
+                cmd({ SetShuffle: true });
+                say("Shuffle on");
             }
+        }
+        // the song list that is playing now, in order
+        function currentList(cb) {
+            var cu = contextUri;
+            if (cu.indexOf("spotify:playlist:") === 0 || cu.indexOf("spotify:album:") === 0) {
+                var kind = cu.indexOf("spotify:playlist:") === 0 ? "Playlist" : "Album";
+                var id = cu.substring(cu.lastIndexOf(":") + 1);
+                request({ Get: { Item: [kind, { Id: id }] } }, function (ok, d) {
+                    var c = ok && d ? (d.Playlist || d.Album || d) : null;
+                    cb(c && c.tracks ? rows(c.tracks) : fallbackList());
+                });
+                return;
+            }
+            cb(playingList.length ? playingList : fallbackList());
+        }
+        function fallbackList() {                // what is playing plus the queue
+            var out = track ? [track] : [];
+            for (var i = 0; i < queue.length; i++)
+                out.push(queue[i]);
+            return out;
+        }
+        function shuffled(list) {
+            var a = list.slice();
+            for (var i = a.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
+                var t = a[i]; a[i] = a[j]; a[j] = t;
+            }
+            return a;
+        }
+        function makeSmart(list, done) {
+            var own = shuffled(list);
             var have = {};
             for (var k = 0; k < own.length; k++)
                 have[own[k].id] = true;
@@ -638,10 +683,7 @@ Window {
             var recs = [], pending = seeds.length;
             say("Smart Shuffle: finding songs you might like\u2026");
             function finish() {
-                for (var a = recs.length - 1; a > 0; a--) {
-                    var b = Math.floor(Math.random() * (a + 1));
-                    var x = recs[a]; recs[a] = recs[b]; recs[b] = x;
-                }
+                recs = shuffled(recs);
                 var mixed = [], ids = {};
                 for (var n = 0; n < own.length && mixed.length < 1000; n++) {
                     mixed.push(own[n]);
@@ -652,13 +694,8 @@ Window {
                     }
                 }
                 smartIds = ids;
-                if (shuffle) {                  // the order is already shuffled
-                    shuffle = false;
-                    cmd({ SetShuffle: false });
-                }
-                playUris(mixed, 0, true);
-                smartOn = true;
                 say(Object.keys(ids).length ? "Smart Shuffle on" : "Smart Shuffle: no recommendations found, shuffling");
+                done(mixed);
             }
             for (var s = 0; s < seeds.length; s++) {
                 request({ Radio: { seed_uri: seeds[s].uri } }, function (ok, d) {
@@ -677,6 +714,39 @@ Window {
                 });
             }
         }
+        // play `list` next, keeping the current song playing at the same point
+        function reloadKeepingSong(list) {
+            if (!track) {
+                playUris(list, 0, true);
+                return;
+            }
+            var uris = [track.uri];
+            for (var i = 0; i < list.length && uris.length < 1000; i++)
+                if (list[i].id !== track.id)
+                    uris.push(list[i].uri);
+            var pos = Math.max(0, Math.round(progressMs + (playing ? Date.now() - progressAt : 0)));
+            cmd({ StartUris: { uris: uris, offset_uri: track.uri, seek_ms: pos, paused: !playing } });
+            if (deviceName !== "" && deviceName !== localName) {   // another device starts at 0
+                seekBack.ms = pos;
+                seekBack.restart();
+            }
+        }
+        // start a page's list with the current shuffle mode
+        function playList(list, startIndex) {
+            if (!list || !list.length)
+                return;
+            if (smartOn) {
+                smartBase = list;
+                makeSmart(list, function (mixed) { playUris(mixed, 0, true); });
+                return;
+            }
+            if (shuffle) {
+                playUris(list, Math.floor(Math.random() * list.length));
+                return;
+            }
+            playUris(list, startIndex || 0);
+        }
+
         function cycleRepeat() {
             repeat = repeat === "off" ? "context" : (repeat === "context" ? "track" : "off");
             cmd("Repeat");
@@ -704,7 +774,11 @@ Window {
 
         function playContext(kind, id, offsetUri) {
             var ct = kind === "playlist" ? "Playlist" : (kind === "album" ? "Album" : "Artist");
-            smartOn = false;
+            if (smartOn) {                      // a new context starts shuffled
+                smartOn = false;
+                shuffle = true;
+            }
+            playingList = [];
             var c = { StartContext: { context_type: ct, id_or_name: { Id: id }, shuffle: shuffle } };
             if (offsetUri)
                 c.StartContext.offset_uri = offsetUri;
@@ -713,8 +787,14 @@ Window {
         }
         // play a list of rows starting at index; keeps the request under the engine's size limit
         function playUris(list, index, keepSmart) {
-            if (!keepSmart)
-                smartOn = false;
+            if (!keepSmart) {
+                if (smartOn) {
+                    smartOn = false;
+                    shuffle = true;
+                    cmd({ SetShuffle: true });
+                }
+                playingList = list;
+            }
             var start = Math.max(0, index - 200);
             var end = Math.min(list.length, start + 1200);
             var uris = [];
@@ -811,6 +891,12 @@ Window {
         property var kinds: []
         interval: 3000
         onTriggered: { var k = kinds; kinds = []; for (var i = 0; i < k.length; i++) store.ensure(k[i], true); }
+    }
+    Timer {                                     // another device: return to the song's position
+        id: seekBack
+        property real ms: 0
+        interval: 1200
+        onTriggered: store.cmd({ SeekTo: Math.round(ms) })
     }
     Timer {                                     // sleep timer
         interval: 5000

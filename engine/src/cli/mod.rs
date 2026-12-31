@@ -111,6 +111,13 @@ pub enum Command {
         uris: Vec<String>,
         #[serde(default)]
         offset_uri: Option<String>,
+        // start the offset track at this point (ms), e.g. to change what plays
+        // next without restarting the current song
+        #[serde(default)]
+        seek_ms: u32,
+        // load without starting playback
+        #[serde(default)]
+        paused: bool,
     },
     // wmpotify-native: seek to an absolute position
     SeekTo(i64),

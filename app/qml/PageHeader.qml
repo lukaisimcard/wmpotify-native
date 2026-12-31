@@ -15,9 +15,6 @@ Item {
     property bool round: false
     property bool showSearch: true
     signal play
-    signal shufflePlay
-    signal smartShuffle
-    property bool canSmartShuffle: false
     // Save to library / follow: "album", "artist", "playlist" or "" (none)
     property string saveKind: ""
     property string saveId: ""
@@ -131,29 +128,9 @@ Item {
         tip: "Play"
         onClicked: ph.play()
     }
-    Canvas {
-        x: 97; y: 276
-        width: 30; height: 28
-        property bool h: sma.containsMouse
-        onHChanged: requestPaint()
-        onPaint: Glyphs.paint(getContext("2d"), "shuffle", width, height, h ? Theme.wmpHilight : Theme.wmpSub)
-        MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; onClicked: ph.shufflePlay() }
-        ToolTipLite { text: "Shuffle play"; shown: sma.containsMouse }
-    }
-    Canvas {
-        visible: ph.canSmartShuffle
-        x: 137; y: 274
-        width: 30; height: 30
-        property bool h: ssa.containsMouse
-        onHChanged: requestPaint()
-        onPaint: Glyphs.paint(getContext("2d"), "smartshuffle", width, height, h || store.smartOn ? Theme.wmpHilight : Theme.wmpSub)
-        Connections { target: store; function onSmartOnChanged() { parent.requestPaint(); } }
-        MouseArea { id: ssa; anchors.fill: parent; hoverEnabled: true; onClicked: ph.smartShuffle() }
-        ToolTipLite { text: "Smart Shuffle: shuffle with recommended songs mixed in"; shown: ssa.containsMouse }
-    }
     Rectangle {                         // Save / Follow
         visible: ph.saveKind !== "" && ph.saveId !== ""
-        x: ph.canSmartShuffle ? 182 : 142
+        x: 97
         y: 277
         width: saveText.implicitWidth + 26
         height: 26

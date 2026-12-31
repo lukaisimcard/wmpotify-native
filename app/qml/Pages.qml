@@ -300,16 +300,10 @@ Rectangle {
                     details: lt.meta ? lt.meta.details : ""
                     image: lt.meta ? lt.meta.image : ""
                     liked: lt.kind === "liked"
-                    onPlay: (lt.kind === "playlist" || lt.kind === "album") ? store.playContext(lt.kind, store.page.id, "") : store.playUris(lt.all, 0)
-                    canSmartShuffle: lt.all.length > 0
-                    onSmartShuffle: store.smartShuffle(lt.all)
+                    // follows the player bar's shuffle mode (off, shuffle, Smart Shuffle)
+                    onPlay: (!store.smartOn && (lt.kind === "playlist" || lt.kind === "album")) ? store.playContext(lt.kind, store.page.id, "") : store.playList(lt.all, 0)
                     saveKind: lt.kind === "album" || (lt.kind === "playlist" && !store.ownsPlaylist(store.page.id || "")) ? lt.kind : ""
                     saveId: store.page.id || ""
-                    onShufflePlay: {
-                        if (!store.shuffle) store.toggleShuffle();
-                        if (lt.kind === "playlist" || lt.kind === "album") store.playContext(lt.kind, store.page.id, "");
-                        else store.playUris(lt.all, Math.floor(Math.random() * lt.all.length));
-                    }
                     onFilter: (q) => lt.q = q
                 }
             }
@@ -355,7 +349,6 @@ Rectangle {
                     saveKind: "artist"
                     saveId: store.page.id || ""
                     onPlay: store.playContext("artist", store.page.id, "")
-                    onShufflePlay: { if (!store.shuffle) store.toggleShuffle(); store.playContext("artist", store.page.id, ""); }
                 }
                 SectionTitle { text: "Popular" }
                 SongTable {

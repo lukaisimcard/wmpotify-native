@@ -206,10 +206,10 @@ Window {
         Btn {
             visible: !mini.compact
             x: cap.cx - 168; y: 13
-            base: store.shuffle ? "playerbar/shuffle_active" : "playerbar/shuffle"
+            base: store.shuffle || store.smartOn ? "playerbar/shuffle_active" : "playerbar/shuffle"
             hoverName: base; pressedName: base
-            tip: store.shuffle ? "Turn shuffle off" : "Turn shuffle on"
-            onClicked: store.toggleShuffle()
+            tip: store.smartOn ? "Smart Shuffle on. Click to turn shuffle off" : store.shuffle ? "Shuffle on. Click for Smart Shuffle" : "Turn shuffle on"
+            onClicked: store.cycleShuffle()
         }
         Btn {
             visible: !mini.compact

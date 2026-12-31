@@ -534,7 +534,7 @@ async fn handle_playback_request(
                 Some(shuffle),
             )
         }
-        Command::StartUris { uris, offset_uri } => {
+        Command::StartUris { uris, offset_uri, .. } => {
             let ids = uris
                 .iter()
                 .map(|u| TrackId::from_uri(u).map(|t| t.into_static().into()))
@@ -1094,10 +1094,10 @@ async fn local_playback(
 
     let n = crate::streaming::LOCAL_NOW.lock().clone();
     let shuffle_now = n.shuffle.unwrap_or_else(|| playback.is_some_and(|p| p.shuffle_state));
-    let start = |ctx: Option<String>, uris: Vec<String>, offset: Option<String>, shuffle: bool| {
+    let start = |ctx: Option<String>, uris: Vec<String>, offset: Option<String>, shuffle: bool, seek_to: u32, play: bool| {
         let opts = LoadRequestOptions {
-            start_playing: true,
-            seek_to: 0,
+            start_playing: play,
+            seek_to,
             context_options: Some(LoadContextOptions::Options(Options { shuffle, repeat: false, repeat_track: false })),
             playing_track: offset.map(PlayingTrack::Uri),
         };
@@ -1114,7 +1114,7 @@ async fn local_playback(
                 super::ContextType::Album => "album",
                 super::ContextType::Artist => "artist",
             };
-            let req = start(Some(format!("spotify:{typ}:{id}")), Vec::new(), offset_uri.clone(), *shuffle);
+            let req = start(Some(format!("spotify:{typ}:{id}")), Vec::new(), offset_uri.clone(), *shuffle, 0, true);
             client.with_spirc(|s| {
                 if !local_active {
                     s.activate()?;
@@ -1122,8 +1122,8 @@ async fn local_playback(
                 s.load(req)
             })?
         }
-        Command::StartUris { uris, offset_uri } => {
-            let req = start(None, uris.clone(), offset_uri.clone(), shuffle_now);
+        Command::StartUris { uris, offset_uri, seek_ms, paused } => {
+            let req = start(None, uris.clone(), offset_uri.clone(), shuffle_now, *seek_ms, !*paused);
             client.with_spirc(|s| {
                 if !local_active {
                     s.activate()?;

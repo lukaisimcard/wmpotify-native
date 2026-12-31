@@ -158,9 +158,26 @@ Item {
             x: 16; y: 13
             base: store.shuffle || store.smartOn ? "playerbar/shuffle_active" : "playerbar/shuffle"
             hoverName: base; pressedName: base; hasDisabled: false
-            tip: store.smartOn ? "Smart Shuffle is on. Click to turn shuffle off" : store.shuffle ? "Turn shuffle off" : "Turn shuffle on"
-            onClicked: store.toggleShuffle()
+            tip: store.smartOn ? "Smart Shuffle on. Click to turn shuffle off"
+                 : store.shuffle ? "Shuffle on. Click for Smart Shuffle" : "Turn shuffle on"
+            onClicked: store.cycleShuffle()
             Image { anchors.fill: parent; visible: parent.hovered; source: Theme.img("playerbar/btn_hover.png"); z: -1 }
+            Canvas {                    // Smart Shuffle: small sparkle at the top right
+                visible: store.smartOn
+                x: parent.width - 9; y: 0
+                width: 9; height: 9
+                onPaint: {
+                    var c = getContext("2d");
+                    c.reset();
+                    c.fillStyle = Theme.dark ? "#ffffff" : "#1a56c4";
+                    var m = 4.5, r = 4.5, q = 1.2;
+                    c.beginPath();
+                    c.moveTo(m, m - r); c.lineTo(m + q, m - q); c.lineTo(m + r, m); c.lineTo(m + q, m + q);
+                    c.lineTo(m, m + r); c.lineTo(m - q, m + q); c.lineTo(m - r, m); c.lineTo(m - q, m - q);
+                    c.closePath();
+                    c.fill();
+                }
+            }
         }
         SkinButton {
             x: 47; y: 13
