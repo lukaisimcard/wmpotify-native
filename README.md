@@ -193,7 +193,7 @@ Full licence details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 wmpotify-native is an independent fan project. It is not affiliated with, endorsed by or
 connected to Spotify AB, Microsoft Corporation or the WMPotify project. Spotify is a
 trademark of Spotify AB; Windows and Windows Media Player are trademarks of Microsoft
-Corporation. Use it with your own Spotify Premium account and in line with Spotify's
+Corporation. The app icon is a fan-made Frutiger Aero redesign of the Spotify logo. Use it with your own Spotify Premium account and in line with Spotify's
 terms of use.
 
 ## Licence

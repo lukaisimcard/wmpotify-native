@@ -24,7 +24,8 @@ All Rust dependencies and their licences are listed in `app/Cargo.lock` and
 ## Trademarks
 
 Spotify is a trademark of Spotify AB. Windows and Windows Media Player are
-trademarks of Microsoft Corporation. wmpotify-native is an independent fan
+trademarks of Microsoft Corporation. The wmpotify-native icon is a fan-made
+Frutiger Aero redesign of the Spotify logo. wmpotify-native is an independent fan
 project. It is not affiliated with or endorsed by Spotify, Microsoft or the
 WMPotify project.
 
