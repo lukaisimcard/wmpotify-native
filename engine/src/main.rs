@@ -3,7 +3,7 @@ mod cli;
 mod client;
 mod command;
 mod config;
-#[cfg(all(feature = "streaming", unix))]
+#[cfg(feature = "streaming")]
 mod discord;
 mod event;
 mod key;
@@ -300,11 +300,13 @@ fn main() -> Result<()> {
             #[cfg(feature = "daemon")]
             {
                 is_daemon = args.get_flag("daemon");
+                // wmpotify-native: on Windows the app starts the engine as a
+                // windowless background process, so `-d` only means "no
+                // terminal UI"; media keys still get their hidden window.
+                #[cfg(unix)]
                 if is_daemon {
-                    if cfg!(any(target_os = "macos", target_os = "windows"))
-                        && cfg!(feature = "media-control")
-                    {
-                        eprintln!("Running the application as a daemon on windows/macos with `media-control` feature enabled is not supported!");
+                    if cfg!(target_os = "macos") && cfg!(feature = "media-control") {
+                        eprintln!("Running the application as a daemon on macos with `media-control` feature enabled is not supported!");
                         std::process::exit(1);
                     }
 
@@ -323,7 +325,7 @@ fn main() -> Result<()> {
 
             // wmpotify-native: Discord Rich Presence. Started after daemonizing:
             // threads started before the fork do not survive it.
-            #[cfg(all(feature = "streaming", unix))]
+            #[cfg(feature = "streaming")]
             {
                 let folder = config_folder.clone();
                 let _ = std::thread::Builder::new()

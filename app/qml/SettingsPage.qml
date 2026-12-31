@@ -1,0 +1,332 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+// Settings: wmpotify-native options (saved at once) and Spotify playback
+// options (saved to the engine's config; they apply after a player restart).
+Flickable {
+    id: sp
+    clip: true
+    contentWidth: width
+    contentHeight: col.implicitHeight + 48
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBarXP {}
+
+    readonly property string appVersion: "0.2.0"
+    property var dev: JSON.parse(backend.deviceSettings())
+    property bool needsRestart: false
+
+    function setDev(key, value) {
+        backend.setDeviceSetting(key, JSON.stringify(value));
+        var d = sp.dev;
+        d[key] = value;
+        sp.dev = d;
+        sp.needsRestart = true;
+    }
+
+    // ---------------------------------------------------------------- parts
+    component Section: Text {
+        width: parent ? parent.width : 400
+        topPadding: 26
+        bottomPadding: 8
+        color: Theme.wmpHeader
+        font.family: Theme.font
+        font.pixelSize: 18
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.wmpHeaderLine
+        }
+    }
+
+    component Row_: Item {
+        id: r
+        property string title: ""
+        property string note: ""
+        default property alias control: slot.data
+        width: parent ? parent.width : 400
+        height: Math.max(52, texts.implicitHeight + 22)
+        Column {
+            id: texts
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - slot.width - 24
+            spacing: 3
+            Text {
+                width: parent.width
+                text: r.title
+                color: Theme.wmpText
+                font.family: Theme.font
+                font.pixelSize: 14
+            }
+            Text {
+                width: parent.width
+                visible: r.note !== ""
+                text: r.note
+                color: Theme.wmpSub2
+                wrapMode: Text.WordWrap
+                font.family: Theme.font
+                font.pixelSize: 12
+            }
+        }
+        Item {
+            id: slot
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: childrenRect.width
+            height: childrenRect.height
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.wmpSepLight
+            opacity: 0.6
+        }
+    }
+
+    component Toggle: Rectangle {
+        id: tg
+        property bool on: false
+        signal toggled(bool value)
+        width: 40
+        height: 22
+        radius: 11
+        color: on ? Theme.wmpHilight : "transparent"
+        border.color: on ? Theme.wmpHilight : Theme.wmpSub2
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Rectangle {
+            width: 16
+            height: 16
+            radius: 8
+            y: 3
+            x: tg.on ? tg.width - width - 3 : 3
+            color: tg.on ? Theme.wmpMain : Theme.wmpSub2
+            Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tg.toggled(!tg.on)
+        }
+    }
+
+    component Choice: Row {
+        id: ch
+        property var options: []        // [{ label, value }]
+        property var current
+        signal picked(var value)
+        spacing: 0
+        Repeater {
+            model: ch.options
+            Rectangle {
+                required property var modelData
+                required property int index
+                readonly property bool sel: modelData.value === ch.current
+                width: lab.implicitWidth + 26
+                height: 28
+                color: sel ? Theme.wmpHilight : (ma.containsMouse ? Theme.wmpCardHover : Theme.wmpCard)
+                border.color: Theme.wmpHeaderLine
+                radius: 0
+                Text {
+                    id: lab
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    color: parent.sel ? Theme.wmpMain : Theme.wmpText
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                }
+                MouseArea {
+                    id: ma
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ch.picked(modelData.value)
+                }
+            }
+        }
+    }
+
+    component Slim: Slider {
+        id: sl
+        width: 180
+        height: 24
+        background: Rectangle {
+            x: sl.leftPadding
+            y: sl.topPadding + sl.availableHeight / 2 - 2
+            width: sl.availableWidth
+            height: 4
+            radius: 2
+            color: Theme.wmpCard
+            border.color: Theme.wmpHeaderLine
+            Rectangle {
+                width: sl.visualPosition * parent.width
+                height: parent.height
+                radius: 2
+                color: Theme.wmpHilight
+            }
+        }
+        handle: Rectangle {
+            x: sl.leftPadding + sl.visualPosition * (sl.availableWidth - width)
+            y: sl.topPadding + sl.availableHeight / 2 - height / 2
+            width: 14
+            height: 14
+            radius: 7
+            color: Theme.wmpMain
+            border.color: Theme.wmpHilight
+            border.width: 2
+        }
+    }
+
+    component LinkButton: Rectangle {
+        id: lb
+        property string text: ""
+        signal clicked
+        width: lt.implicitWidth + 28
+        height: 28
+        radius: 3
+        color: lm.containsMouse ? Theme.wmpCardHover : Theme.wmpCard
+        border.color: Theme.wmpHeaderLine
+        Text {
+            id: lt
+            anchors.centerIn: parent
+            text: lb.text
+            color: Theme.wmpText
+            font.family: Theme.font
+            font.pixelSize: 13
+        }
+        MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lb.clicked() }
+    }
+
+    // ---------------------------------------------------------------- page
+    Column {
+        id: col
+        x: 32
+        y: 18
+        width: Math.min(sp.width - 64, 760)
+
+        Text {
+            text: "Settings"
+            color: Theme.wmpText
+            font.family: Theme.font
+            font.pixelSize: 28
+            font.weight: Font.Light
+        }
+
+        Section { text: "wmpotify" }
+        Row_ {
+            title: "Theme"
+            Choice {
+                options: [{ label: "Follow system", value: "system" }, { label: "Light", value: "light" }, { label: "Dark", value: "dark" }]
+                current: ui.themeMode
+                onPicked: (v) => ui.themeMode = v
+            }
+        }
+        Row_ {
+            title: "Song list size"
+            note: "Row and text size in playlists and albums. Ctrl + scroll also works."
+            Slim { from: 0.8; to: 1.6; stepSize: 0.05; value: ui.rowScale; onMoved: ui.rowScale = value }
+        }
+        Row_ {
+            title: "Song list spacing"
+            Slim { from: 0; to: 24; stepSize: 1; value: ui.rowGap; onMoved: ui.rowGap = value }
+        }
+        Row_ {
+            title: "Show the list pane"
+            note: "The queue and lyrics pane on the right."
+            Toggle { on: ui.listPane; onToggled: (v) => ui.listPane = v }
+        }
+        Row_ {
+            title: "Show on Discord"
+            note: "Show the song you're listening to on your Discord profile."
+            Toggle { on: ui.discord; onToggled: (v) => { ui.discord = v; backend.setDiscord(v); } }
+        }
+        Row_ {
+            title: "Keep playing after closing"
+            note: "Music keeps going when the window is closed. Stop it from the media controls or by opening wmpotify again."
+            Toggle { on: ui.keepPlaying; onToggled: (v) => ui.keepPlaying = v }
+        }
+
+        Section { text: "Spotify" }
+        Row_ {
+            title: "Audio quality"
+            note: "Higher quality uses more data."
+            Choice {
+                options: [{ label: "Low", value: 96 }, { label: "Normal", value: 160 }, { label: "High", value: 320 }]
+                current: sp.dev.bitrate
+                onPicked: (v) => sp.setDev("bitrate", v)
+            }
+        }
+        Row_ {
+            title: "Normalize volume"
+            note: "Play all songs at a similar loudness."
+            Toggle { on: sp.dev.normalization; onToggled: (v) => sp.setDev("normalization", v) }
+        }
+        Row_ {
+            title: "Autoplay"
+            note: "When your music ends, keep playing similar songs."
+            Toggle { on: sp.dev.autoplay; onToggled: (v) => sp.setDev("autoplay", v) }
+        }
+        Row_ {
+            title: "Keep songs on disk"
+            note: "Songs you play are cached, so replays start faster and use less data."
+            Toggle { on: sp.dev.audio_cache; onToggled: (v) => sp.setDev("audio_cache", v) }
+        }
+        Row_ {
+            title: "Device name"
+            note: "How this computer is listed in Spotify Connect on your phone and other devices."
+            TextField {
+                width: 200
+                height: 28
+                text: sp.dev.name
+                color: Theme.wmpText
+                font.family: Theme.font
+                font.pixelSize: 13
+                selectByMouse: true
+                maximumLength: 40
+                background: Rectangle { color: Theme.wmpSearchInner; border.color: parent.activeFocus ? Theme.wmpHilight : Theme.wmpHeaderLine }
+                onEditingFinished: if (text.trim() !== "" && text !== sp.dev.name) sp.setDev("name", text.trim())
+            }
+        }
+        Item {
+            width: parent.width
+            height: sp.needsRestart ? 58 : 0
+            visible: sp.needsRestart
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: 12
+                color: Theme.wmpCard
+                border.color: Theme.wmpHeaderLine
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Restart the player to apply. Music stops briefly."
+                    color: Theme.wmpText
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                }
+                LinkButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Restart player"
+                    onClicked: { backend.restartEngine(); sp.needsRestart = false; }
+                }
+            }
+        }
+
+        Section { text: "Account" }
+        Row_ {
+            title: store.userName !== "" ? "Signed in as " + store.userName : "Signed in to Spotify"
+            note: "Your sign-in is stored on this computer only."
+            LinkButton { text: "Sign out"; onClicked: backend.signOut() }
+        }
+
+        Section { text: "About" }
+        Row_ {
+            title: "wmpotify-native " + sp.appVersion
+            note: "Based on the WMPotify theme by Ingan121. Not affiliated with Spotify or Microsoft."
+            LinkButton { text: "GitHub page"; onClicked: Qt.openUrlExternally("https://github.com/lukaisimcard/wmpotify-native") }
+        }
+    }
+}

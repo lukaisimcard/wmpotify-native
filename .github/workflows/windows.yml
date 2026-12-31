@@ -1,0 +1,65 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engine
+            app
+
+      - name: Build engine
+        working-directory: engine
+        run: cargo build --release --locked --no-default-features --features daemon,rodio-backend,media-control
+
+      - name: Build app
+        working-directory: app
+        run: cargo build --release --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist/wmpotify-native"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item app/target/release/wmpotify-native.exe $out/
+          Copy-Item engine/target/release/spotify_player.exe $out/wmpotify-native-engine.exe
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw `
+            --qmldir app/qml "$out/wmpotify-native.exe"
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md $out/
+          Copy-Item engine/LICENSE "$out/LICENSE.spotify_player"
+          $ver = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "dev" }
+          Compress-Archive -Path $out -DestinationPath "dist/wmpotify-native-$ver-windows-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wmpotify-native-windows-x64
+          path: dist/*.zip
+
+      - name: Attach to release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip

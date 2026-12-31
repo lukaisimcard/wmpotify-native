@@ -1,7 +1,6 @@
 //! Talks to the playback engine (a patched spotify_player running as a daemon)
 //! over its local UDP socket, and starts or signs in the engine when needed.
 use std::net::UdpSocket;
-use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -9,8 +8,24 @@ use std::time::Duration;
 pub const PORT: u16 = 8787;
 
 fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    PathBuf::from(std::env::var(var).unwrap_or_else(|_| std::env::temp_dir().to_string_lossy().into()))
 }
+
+/// A command that never flashes a console window on Windows.
+pub fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
+const ENGINE: &str = if cfg!(windows) { "wmpotify-native-engine.exe" } else { "wmpotify-native-engine" };
 
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     match std::env::var(var) {
@@ -19,8 +34,11 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     }
 }
 
-/// Small config files: $XDG_CONFIG_HOME/wmpotify-native
+/// Small config files: $XDG_CONFIG_HOME/wmpotify-native (Windows: %APPDATA%)
 pub fn app_config_dir() -> PathBuf {
+    if cfg!(windows) {
+        return xdg("APPDATA", "AppData/Roaming").join("wmpotify-native");
+    }
     xdg("XDG_CONFIG_HOME", ".config").join("wmpotify-native")
 }
 
@@ -34,6 +52,7 @@ pub fn config_dir() -> PathBuf {
 pub fn data_dir() -> PathBuf {
     match std::env::var("WMPOTIFY_NATIVE_DATA") {
         Ok(d) if !d.is_empty() => PathBuf::from(d),
+        _ if cfg!(windows) => xdg("LOCALAPPDATA", "AppData/Local").join("wmpotify-native"),
         _ => xdg("XDG_DATA_HOME", ".local/share").join("wmpotify-native"),
     }
 }
@@ -41,6 +60,9 @@ pub fn data_dir() -> PathBuf {
 /// One-time move from the pre-release "glassplayer" folders: copies the old
 /// settings so sign-in and preferences carry over. The old folder is kept.
 pub fn migrate_old_config() {
+    if cfg!(windows) {
+        return;
+    }
     let old = xdg("XDG_CONFIG_HOME", ".config").join("glassplayer");
     let new = app_config_dir();
     if new.exists() || !old.is_dir() {
@@ -65,13 +87,13 @@ pub fn image_cache_dir() -> PathBuf {
 pub fn engine_bin() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let p = dir.join("wmpotify-native-engine");
+            let p = dir.join(ENGINE);
             if p.exists() {
                 return p;
             }
         }
     }
-    data_dir().join("bin/wmpotify-native-engine")
+    data_dir().join("bin").join(ENGINE)
 }
 
 const APP_TOML: &str = r#"# Written by wmpotify-native. Settings for its playback engine (spotify_player).
@@ -101,6 +123,81 @@ pub fn ensure_config() {
     }
 }
 
+/// Spotify playback settings the Settings page can change, all in the
+/// `[device]` table of the engine's app.toml: (key, default as TOML).
+const DEVICE_KEYS: &[(&str, &str)] = &[
+    ("name", "\"wmpotify-native\""),
+    ("bitrate", "320"),
+    ("normalization", "false"),
+    ("autoplay", "false"),
+    ("audio_cache", "false"),
+];
+
+/// The `[device]` settings as a JSON object for QML, e.g. {"bitrate":320,...}.
+pub fn device_settings() -> String {
+    let text = std::fs::read_to_string(config_dir().join("app.toml")).unwrap_or_default();
+    let mut fields = Vec::new();
+    for (key, default) in DEVICE_KEYS {
+        let value = device_line(&text, key).unwrap_or_else(|| default.to_string());
+        fields.push(format!("\"{key}\":{value}"));
+    }
+    format!("{{{}}}", fields.join(","))
+}
+
+/// `value` of `key = value` inside the [device] table, as written (TOML).
+fn device_line(text: &str, key: &str) -> Option<String> {
+    let mut in_device = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_device = t == "[device]";
+        } else if in_device {
+            if let Some((k, v)) = t.split_once('=') {
+                if k.trim() == key {
+                    return Some(v.trim().to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Set one [device] setting. `value` is JSON from QML (a number, bool or
+/// string), which is also valid TOML for these keys. Unknown keys are ignored.
+pub fn set_device_setting(key: &str, value: &str) {
+    if !DEVICE_KEYS.iter().any(|(k, _)| *k == key) {
+        return;
+    }
+    let value = value.trim();
+    let path = config_dir().join("app.toml");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| APP_TOML.to_string());
+    let mut out = Vec::new();
+    let mut in_device = false;
+    let mut done = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            if in_device && !done {
+                out.push(format!("{key} = {value}"));
+                done = true;
+            }
+            in_device = t == "[device]";
+        } else if in_device && t.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
+            out.push(format!("{key} = {value}"));
+            done = true;
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    if !done {
+        if !in_device {
+            out.push("[device]".into());
+        }
+        out.push(format!("{key} = {value}"));
+    }
+    let _ = std::fs::write(path, out.join("\n") + "\n");
+}
+
 /// True once both the streaming login and a Web API token are cached.
 pub fn logged_in() -> bool {
     let c = cache_dir();
@@ -112,7 +209,7 @@ pub fn logged_in() -> bool {
 }
 
 fn base_cmd() -> Command {
-    let mut c = Command::new(engine_bin());
+    let mut c = hidden(engine_bin());
     c.arg("-c").arg(config_dir()).arg("-C").arg(cache_dir());
     c
 }
@@ -122,8 +219,11 @@ pub fn start_daemon() -> std::io::Result<()> {
     let mut c = base_cmd();
     c.arg("-d").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut child = c.spawn()?;
-    // the parent exits once the daemon has forked
-    let _ = child.wait();
+    // Unix: the parent exits once the daemon has forked.
+    // Windows: the engine itself keeps running in the background.
+    if cfg!(unix) {
+        let _ = child.wait();
+    }
     Ok(())
 }
 
@@ -137,26 +237,37 @@ pub fn spawn_authenticate() -> std::io::Result<Child> {
 /// Stop our engine daemon (matched by its config folder argument).
 pub fn stop_daemon() {
     let cfg = config_dir().to_string_lossy().to_string();
+    if cfg!(windows) {
+        kill_engines_windows(" -d");
+        return;
+    }
     let _ = Command::new("pkill").arg("-f").arg(format!("wmpotify-native-engine -c {cfg} -C .* -d")).status();
+}
+
+/// Windows has no pkill: stop our engine processes whose command line ends
+/// with `suffix` (the daemon or the sign-in helper).
+fn kill_engines_windows(suffix: &str) {
+    let script = format!(
+        "Get-CimInstance Win32_Process -Filter \"Name='{ENGINE}'\" | \
+         Where-Object {{ $_.CommandLine -like '*{suffix}' }} | \
+         ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
+    );
+    let _ = hidden("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status();
 }
 
 /// Stop a sign-in helper left waiting from an earlier attempt (it holds the callback port).
 pub fn stop_authenticate() {
+    if cfg!(windows) {
+        kill_engines_windows(" authenticate");
+        return;
+    }
     let _ = Command::new("pkill").arg("-f").arg("wmpotify-native-engine -c .* authenticate").status();
     std::thread::sleep(Duration::from_millis(300));
 }
 
 fn grow_rcvbuf(sock: &UdpSocket) {
-    let size: libc::c_int = 4 * 1024 * 1024;
-    unsafe {
-        libc::setsockopt(
-            sock.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_RCVBUF,
-            &size as *const _ as *const libc::c_void,
-            std::mem::size_of::<libc::c_int>() as libc::socklen_t,
-        );
-    }
+    // large replies (whole playlists) arrive as a burst of datagrams
+    let _ = socket2::SockRef::from(sock).set_recv_buffer_size(4 * 1024 * 1024);
 }
 
 /// Send one JSON request and collect the reply. Ok(payload) or Err(message).

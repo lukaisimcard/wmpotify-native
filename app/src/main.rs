@@ -1,3 +1,6 @@
+// no console window behind the app on Windows
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod backend;
 mod engine;
 mod skin;

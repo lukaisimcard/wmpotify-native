@@ -47,6 +47,20 @@ pub mod qobject {
         #[cxx_name = "stopEngine"]
         fn stop_engine(self: Pin<&mut Backend>);
 
+        /// Spotify playback settings (engine app.toml [device]) as JSON.
+        #[qinvokable]
+        #[cxx_name = "deviceSettings"]
+        fn device_settings(self: &Backend) -> QString;
+
+        /// Change one playback setting; it applies after `restartEngine()`.
+        #[qinvokable]
+        #[cxx_name = "setDeviceSetting"]
+        fn set_device_setting(self: Pin<&mut Backend>, key: &QString, json_value: &QString);
+
+        /// "linux" or "windows", for platform-specific wording in QML.
+        #[qinvokable]
+        fn platform(self: &Backend) -> QString;
+
         /// Turn the Discord "Listening to" status on or off (the engine reads it).
         #[qinvokable]
         #[cxx_name = "setDiscord"]
@@ -221,6 +235,18 @@ impl qobject::Backend {
 
     fn stop_engine(self: Pin<&mut Self>) {
         engine::stop_daemon();
+    }
+
+    fn device_settings(&self) -> QString {
+        QString::from(engine::device_settings().as_str())
+    }
+
+    fn set_device_setting(self: Pin<&mut Self>, key: &QString, json_value: &QString) {
+        engine::set_device_setting(&key.to_string(), &json_value.to_string());
+    }
+
+    fn platform(&self) -> QString {
+        QString::from(std::env::consts::OS)
     }
 
     fn set_discord(self: Pin<&mut Self>, on: bool) {

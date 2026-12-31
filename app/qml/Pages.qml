@@ -23,6 +23,8 @@ Rectangle {
                 sourceComponent = libraryPage;
             else if (k === "artist")
                 sourceComponent = artistPage;
+            else if (k === "settings")
+                sourceComponent = settingsPage;
             else
                 sourceComponent = listPage;
         }
@@ -221,6 +223,12 @@ Rectangle {
                 CardRow { items: sf.res ? sf.res.playlists : []; visible: sf.res !== null && sf.res.playlists.length > 0 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- Settings
+    Component {
+        id: settingsPage
+        SettingsPage {}
     }
 
     // ---------------------------------------------------------------- Library

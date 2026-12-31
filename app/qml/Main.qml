@@ -636,6 +636,7 @@ Window {
                 id: optCol
                 anchors.fill: parent
                 anchors.margins: 3
+                MenuItemLite { text: "    Settings\u2026"; onClicked: { store.go({ kind: "settings" }); optionsMenu.visible = false; } }
                 MenuItemLite { text: (ui.themeMode === "system" ? "\u2022 " : "    ") + "Theme: follow system"; onClicked: { ui.themeMode = "system"; optionsMenu.visible = false; } }
                 MenuItemLite { text: (ui.themeMode === "light" ? "\u2022 " : "    ") + "Theme: Aero light"; onClicked: { ui.themeMode = "light"; optionsMenu.visible = false; } }
                 MenuItemLite { text: (ui.themeMode === "dark" ? "\u2022 " : "    ") + "Theme: Aero dark"; onClicked: { ui.themeMode = "dark"; optionsMenu.visible = false; } }

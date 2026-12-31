@@ -8,7 +8,6 @@
 //! The Discord application id is built in (WMPOTIFY_DISCORD_APP_ID at build
 //! time) or read from `discord-app-id` in the config folder.
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -21,6 +20,31 @@ const BUILT_IN_APP_ID: &str = match option_env!("WMPOTIFY_DISCORD_APP_ID") {
     None => "1588234764362719387",
 };
 
+/// Discord's IPC endpoint: a Unix socket, or a named pipe on Windows.
+#[cfg(unix)]
+type Stream = std::os::unix::net::UnixStream;
+#[cfg(windows)]
+type Stream = std::fs::File;
+
+#[cfg(unix)]
+fn open(p: &Path) -> std::io::Result<Stream> {
+    let s = Stream::connect(p)?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(3)));
+    Ok(s)
+}
+
+#[cfg(windows)]
+fn open(p: &Path) -> std::io::Result<Stream> {
+    std::fs::OpenOptions::new().read(true).write(true).open(p)
+}
+
+#[cfg(windows)]
+fn socket_candidates() -> Vec<PathBuf> {
+    (0..10).map(|i| PathBuf::from(format!(r"\\.\pipe\discord-ipc-{i}"))).collect()
+}
+
+#[cfg(unix)]
 fn socket_candidates() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for var in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
@@ -51,15 +75,13 @@ fn socket_candidates() -> Vec<PathBuf> {
 }
 
 struct Ipc {
-    sock: UnixStream,
+    sock: Stream,
 }
 
 impl Ipc {
     fn connect(app_id: &str) -> Option<Self> {
         for p in socket_candidates() {
-            if let Ok(sock) = UnixStream::connect(&p) {
-                let _ = sock.set_read_timeout(Some(Duration::from_secs(3)));
-                let _ = sock.set_write_timeout(Some(Duration::from_secs(3)));
+            if let Ok(sock) = open(&p) {
                 let mut ipc = Ipc { sock };
                 if ipc.send(0, &json!({ "v": 1, "client_id": app_id })).is_ok()
                     && ipc.recv().is_ok_and(|v| v["evt"] == "READY")
