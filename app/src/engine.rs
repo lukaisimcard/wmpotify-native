@@ -258,6 +258,21 @@ pub fn stop_daemon() {
     let _ = Command::new("pkill").arg("-f").arg(format!("wmpotify-native-engine -c {cfg} -C .* -d")).status();
 }
 
+/// End this app's process immediately. Used when the window is closed, so
+/// nothing (a Qt thread, a driver, a library cleaning up) can keep the app
+/// running in the background. Settings are saved before this is called.
+pub fn end_this_process() -> ! {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        // SAFETY: ends the current process; nothing runs after it.
+        unsafe {
+            TerminateProcess(GetCurrentProcess(), 0);
+        }
+    }
+    std::process::exit(0)
+}
+
 /// Windows: the engine processes this app started are remembered by process
 /// id, so they can be stopped directly (no PowerShell, no taskkill).
 #[cfg(windows)]

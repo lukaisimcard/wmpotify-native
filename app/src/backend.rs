@@ -47,6 +47,11 @@ pub mod qobject {
         #[cxx_name = "stopEngine"]
         fn stop_engine(self: Pin<&mut Backend>);
 
+        /// The window was closed: stop the engine and end this process at once.
+        #[qinvokable]
+        #[cxx_name = "quitApp"]
+        fn quit_app(self: Pin<&mut Backend>);
+
         /// Spotify playback settings (engine app.toml [device]) as JSON.
         #[qinvokable]
         #[cxx_name = "deviceSettings"]
@@ -263,6 +268,11 @@ impl qobject::Backend {
 
     fn stop_engine(self: Pin<&mut Self>) {
         engine::stop_daemon();
+    }
+
+    fn quit_app(self: Pin<&mut Self>) {
+        engine::stop_daemon();
+        engine::end_this_process();
     }
 
     fn device_settings(&self) -> QString {

@@ -9,8 +9,8 @@ Window {
     // Closing the main window always ends the app (and with it the engine),
     // whatever other windows Qt still counts as open.
     onClosing: (close) => {
-        backend.stopEngine();
-        Qt.quit();
+        ui.sync();            // save settings now: the process ends right after
+        backend.quitApp();    // stops the engine and ends this process
     }
     width: ui.w
     height: ui.h
