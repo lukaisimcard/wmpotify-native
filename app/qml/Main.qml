@@ -283,7 +283,7 @@ Window {
         function createPlaylist(name, row) {
             if (!me)
                 return;
-            api("POST", "users/" + me.id + "/playlists", {}, { name: name, public: false }, function (ok, d, raw) {
+            api("POST", "users/" + me.id + "/playlists", {}, { "name": name, "public": false }, function (ok, d, raw) {
                 if (!ok || !d || !d.id) {
                     say(friendly(raw));
                     return;
