@@ -272,7 +272,7 @@ where
             )
             .ok();
         }
-        // WMPotify: short wait so state changes reach D-Bus right away (was 1000 ms)
+        // wmpotify-native: short wait so state changes reach D-Bus right away (was 1000 ms)
         conn.process(Duration::from_millis(50))?;
     }
 

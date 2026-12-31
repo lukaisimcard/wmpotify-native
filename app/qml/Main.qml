@@ -11,7 +11,7 @@ Window {
     minimumHeight: 500
     visible: !ui.mini
     color: "transparent"
-    title: store.playing && store.track ? store.track.name + " - wmpotify" : "wmpotify"
+    title: store.playing && store.track ? store.track.name + " - wmpotify-native" : "wmpotify-native"
 
     onWidthChanged: if (visibility === Window.Windowed) ui.w = width
     onHeightChanged: if (visibility === Window.Windowed) ui.h = height
@@ -35,6 +35,7 @@ Window {
     }
 
     property string themeOverride: ""
+    property string userOverride: ""          // --user=NAME (screenshots)
     Binding {
         target: Theme
         property: "dark"
@@ -210,7 +211,7 @@ Window {
                             if (counts[o] > bn) { bn = counts[o]; best = o; }
                         }
                     }
-                    userName = best;
+                    userName = win.userOverride !== "" ? win.userOverride : best;
                 }
             });
             request({ Get: { Key: "UserLikedTracks" } }, function (ok, d) {
@@ -465,7 +466,7 @@ Window {
         onTriggered: store.toast = ""
     }
 
-    // debug aid: `glassplayer --snapshot=/path/prefix` saves window images every 4 s
+    // debug aid: `wmpotify-native --snapshot=/path/prefix` saves window images every 4 s
     Timer {
         id: snapTimer
         property string prefix: ""
@@ -489,6 +490,8 @@ Window {
         for (var a = 0; a < args.length; a++) {
             if (args[a].indexOf("--theme=") === 0)
                 win.themeOverride = args[a].substring(8);
+            if (args[a].indexOf("--user=") === 0)
+                win.userOverride = args[a].substring(7);
             if (args[a] === "--mini")
                 ui.mini = true;
             if (args[a].indexOf("--mini=") === 0) {      // --mini=WxH (testing)

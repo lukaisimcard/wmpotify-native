@@ -213,7 +213,8 @@ QtObject {
     readonly property color glassTint: pick(Qt.rgba(0.40, 0.58, 0.74, 0.22), Qt.rgba(0.04, 0.04, 0.04, 0.50))
     readonly property color glassTextC: pick("#000000", "#ffffff")
     readonly property color glassGlowC: pick("#ffffff", "#000000")
-    readonly property string skin: dark ? "file:///mnt/data/glassplayer/skin-mono/" : "file:///mnt/data/glassplayer/skin/"
+    // skin folders are set by the app at start (downloaded WMPotify skin)
+    readonly property string skin: dark ? skinRootMono : skinRoot
     function img(p) { return skin + p; }
 
     readonly property string font: "Segoe UI"

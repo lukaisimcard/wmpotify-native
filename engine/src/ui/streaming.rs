@@ -20,7 +20,7 @@ use std::time::Instant;
 const FFT_SIZE: usize = 1024;
 /// Number of new samples consumed per FFT frame (overlap = `FFT_SIZE` - `HOP_SIZE`).
 /// At 44100 Hz: 128 samples ≈ 2.9 ms between updates.
-const HOP_SIZE: usize = 512; // Glass Player: fewer FFTs per second, less CPU
+const HOP_SIZE: usize = 512; // wmpotify-native: fewer FFTs per second, less CPU
 pub const NUM_BANDS: usize = 128;
 
 /// Height (in terminal rows) reserved for the audio visualization bar chart.

@@ -59,7 +59,7 @@ Rectangle {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: "wmpotify"
+                text: "wmpotify-native"
                 color: Theme.chromeText
                 font.family: Theme.font
                 font.pixelSize: 22

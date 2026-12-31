@@ -158,7 +158,7 @@ pub struct Album {
     pub artists: Vec<Artist>,
     pub typ: Option<rspotify::model::AlbumType>,
     pub added_at: u64,
-    /// Glass Player: cover art URL
+    /// wmpotify-native: cover art URL
     #[serde(default)]
     pub image: Option<String>,
 }
@@ -168,7 +168,7 @@ pub struct Album {
 pub struct Artist {
     pub id: ArtistId<'static>,
     pub name: String,
-    /// Glass Player: picture URL
+    /// wmpotify-native: picture URL
     #[serde(default)]
     pub image: Option<String>,
 }
@@ -185,12 +185,12 @@ pub struct Playlist {
     #[serde(default)]
     pub current_folder_id: usize,
     pub snapshot_id: String,
-    /// Glass Player: cover art URL
+    /// wmpotify-native: cover art URL
     #[serde(default)]
     pub image: Option<String>,
 }
 
-/// Glass Player: pick the image closest to 300px wide.
+/// wmpotify-native: pick the image closest to 300px wide.
 pub fn pick_image(images: &[rspotify::model::Image]) -> Option<String> {
     images
         .iter()

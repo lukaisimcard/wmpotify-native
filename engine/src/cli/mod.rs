@@ -102,17 +102,17 @@ pub enum Command {
         context_type: ContextType,
         id_or_name: IdOrName,
         shuffle: bool,
-        // Glass Player: start the context at this track URI
+        // wmpotify-native: start the context at this track URI
         #[serde(default)]
         offset_uri: Option<String>,
     },
-    // Glass Player: play a list of track URIs, starting at `offset_uri`
+    // wmpotify-native: play a list of track URIs, starting at `offset_uri`
     StartUris {
         uris: Vec<String>,
         #[serde(default)]
         offset_uri: Option<String>,
     },
-    // Glass Player: seek to an absolute position
+    // wmpotify-native: seek to an absolute position
     SeekTo(i64),
     StartTrack(IdOrName),
     StartLikedTracks {
@@ -143,7 +143,7 @@ pub enum Request {
     Playlist(PlaylistCommand),
     Search { query: String },
     Lyrics { id_or_name: Option<IdOrName> },
-    // Glass Player additions
+    // wmpotify-native additions
     LyricsSynced { id: String },
     Vis,
     SaveTrack { id: String, save: bool },

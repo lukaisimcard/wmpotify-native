@@ -6,3 +6,4 @@ app/qml-old/
 
 # cargo package leftovers
 engine/Cargo.toml.orig
+.qmlls.ini

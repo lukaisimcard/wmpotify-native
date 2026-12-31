@@ -14,7 +14,7 @@ use crate::{
     utils::map_join,
 };
 
-/// WMPotify: report what the local librespot player is doing (play state,
+/// wmpotify-native: report what the local librespot player is doing (play state,
 /// position, track) straight from its own events, so desktop media widgets
 /// react at once instead of waiting for the next Web API refresh.
 /// Returns false when the local player is not active.
@@ -161,8 +161,8 @@ pub fn start_event_watcher(
     };
 
     let config = PlatformConfig {
-        dbus_name: "wmpotify",
-        display_name: "wmpotify",
+        dbus_name: "wmpotify_native",
+        display_name: "wmpotify-native",
         hwnd,
     };
     let mut controls = MediaControls::new(config)?;
@@ -254,7 +254,7 @@ pub fn start_event_watcher(
     // The below refresh duration should be no less than 1s to avoid **overloading** linux dbus
     // handler provided by the souvlaki library, which only handles an event every 1s.
     // [1]: https://github.com/Sinono3/souvlaki/blob/b4d47bb2797ffdd625c17192df640510466762e1/src/platform/linux/mod.rs#L450
-    // WMPotify: the bundled souvlaki copy waits only 50 ms per D-Bus round, so
+    // wmpotify-native: the bundled souvlaki copy waits only 50 ms per D-Bus round, so
     // a 200 ms tick is fine; playback is only re-sent when it changes.
     let refresh_duration = std::time::Duration::from_millis(200);
     let mut info = String::new();

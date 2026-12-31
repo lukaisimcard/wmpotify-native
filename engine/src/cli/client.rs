@@ -53,7 +53,7 @@ pub async fn start_socket(
         }
     };
 
-    // Glass Player: handle requests concurrently so a slow library fetch does not
+    // wmpotify-native: handle requests concurrently so a slow library fetch does not
     // block playback polling.
     let socket = std::sync::Arc::new(socket);
     let mut buf = vec![0; MAX_REQUEST_SIZE];
@@ -107,7 +107,7 @@ async fn send_response(
     socket: &UdpSocket,
     dest_addr: SocketAddr,
 ) -> Result<()> {
-    // Glass Player wire format: one status byte (b'O' ok / b'E' error) followed by the
+    // wmpotify-native wire format: one status byte (b'O' ok / b'E' error) followed by the
     // raw payload, split into large datagrams, then an empty datagram as terminator.
     let mut data = Vec::new();
     match response {
@@ -254,7 +254,7 @@ async fn handle_get_key_request(
             let playback = current_playback(client, state).await?;
             #[cfg(feature = "streaming")]
             {
-                // Glass Player: overlay the local player's live state when it is active.
+                // wmpotify-native: overlay the local player's live state when it is active.
                 let n = crate::streaming::LOCAL_NOW.lock().clone();
                 if n.active && n.item.is_some() {
                     let mut v = serde_json::to_value(&playback)?;
@@ -441,7 +441,7 @@ async fn handle_playback_request(
         playback.as_ref().map(PlaybackMetadata::from_playback)
     };
 
-    // Glass Player: drive the local Connect player directly when it is (or should be)
+    // wmpotify-native: drive the local Connect player directly when it is (or should be)
     // the active device. This needs no Web API call, so it is instant and not rate limited.
     #[cfg(feature = "streaming")]
     {
@@ -1037,7 +1037,7 @@ async fn handle_lyrics_request(
     Ok(output.into_bytes())
 }
 
-/// Glass Player: current visualizer bars (normalised 0..1, 64 bands).
+/// wmpotify-native: current visualizer bars (normalised 0..1, 64 bands).
 #[derive(Serialize)]
 struct VisSnapshot {
     active: bool,
@@ -1063,7 +1063,7 @@ fn vis_snapshot(state: Option<&SharedState>) -> VisSnapshot {
     VisSnapshot { active: false, bands: Vec::new() }
 }
 
-/// Glass Player: handle a playback command on the local Connect player.
+/// wmpotify-native: handle a playback command on the local Connect player.
 /// Returns `None` when the command should go through the Web API instead.
 #[cfg(feature = "streaming")]
 async fn local_playback(

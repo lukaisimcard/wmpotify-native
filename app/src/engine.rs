@@ -12,20 +12,44 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
 }
 
-/// Small config files stay in ~/.config; the cache (tokens, logs, images) goes on the HDD.
-pub fn config_dir() -> PathBuf {
-    home().join(".config/glassplayer/engine")
+fn xdg(var: &str, fallback: &str) -> PathBuf {
+    match std::env::var(var) {
+        Ok(v) if !v.is_empty() => PathBuf::from(v),
+        _ => home().join(fallback),
+    }
 }
 
+/// Small config files: $XDG_CONFIG_HOME/wmpotify-native
+pub fn app_config_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("wmpotify-native")
+}
+
+/// Engine config (spotify_player app.toml)
+pub fn config_dir() -> PathBuf {
+    app_config_dir().join("engine")
+}
+
+/// Data: engine cache, sign-in, images and the downloaded skin.
+/// $WMPOTIFY_NATIVE_DATA if set, else $XDG_DATA_HOME/wmpotify-native.
 pub fn data_dir() -> PathBuf {
-    if let Ok(d) = std::env::var("GLASSPLAYER_DATA") {
-        return PathBuf::from(d);
+    match std::env::var("WMPOTIFY_NATIVE_DATA") {
+        Ok(d) if !d.is_empty() => PathBuf::from(d),
+        _ => xdg("XDG_DATA_HOME", ".local/share").join("wmpotify-native"),
     }
-    let hdd = PathBuf::from("/mnt/data/glassplayer");
-    if hdd.parent().is_some_and(|p| p.is_dir()) {
-        hdd
-    } else {
-        home().join(".cache/glassplayer")
+}
+
+/// One-time move from the pre-release "glassplayer" folders: copies the old
+/// settings so sign-in and preferences carry over. The old folder is kept.
+pub fn migrate_old_config() {
+    let old = xdg("XDG_CONFIG_HOME", ".config").join("glassplayer");
+    let new = app_config_dir();
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    let _ = Command::new("cp").arg("-a").arg(&old).arg(&new).status();
+    let conf = new.join("glassplayer.conf");
+    if conf.exists() {
+        let _ = std::fs::rename(&conf, new.join("wmpotify-native.conf"));
     }
 }
 
@@ -41,23 +65,23 @@ pub fn image_cache_dir() -> PathBuf {
 pub fn engine_bin() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let p = dir.join("glassplayer-engine");
+            let p = dir.join("wmpotify-native-engine");
             if p.exists() {
                 return p;
             }
         }
     }
-    data_dir().join("bin/glassplayer-engine")
+    data_dir().join("bin/wmpotify-native-engine")
 }
 
-const APP_TOML: &str = r#"# Written by WMPotify. Settings for its playback engine (spotify_player).
+const APP_TOML: &str = r#"# Written by wmpotify-native. Settings for its playback engine (spotify_player).
 client_port = 8787
 enable_media_control = true
 enable_audio_visualization = true
 enable_cover_image_cache = false
 
 [device]
-name = "wmpotify"
+name = "wmpotify-native"
 device_type = "computer"
 volume = 70
 bitrate = 320
@@ -113,12 +137,12 @@ pub fn spawn_authenticate() -> std::io::Result<Child> {
 /// Stop our engine daemon (matched by its config folder argument).
 pub fn stop_daemon() {
     let cfg = config_dir().to_string_lossy().to_string();
-    let _ = Command::new("pkill").arg("-f").arg(format!("glassplayer-engine -c {cfg} -C .* -d")).status();
+    let _ = Command::new("pkill").arg("-f").arg(format!("wmpotify-native-engine -c {cfg} -C .* -d")).status();
 }
 
 /// Stop a sign-in helper left waiting from an earlier attempt (it holds the callback port).
 pub fn stop_authenticate() {
-    let _ = Command::new("pkill").arg("-f").arg("glassplayer-engine -c .* authenticate").status();
+    let _ = Command::new("pkill").arg("-f").arg("wmpotify-native-engine -c .* authenticate").status();
     std::thread::sleep(Duration::from_millis(300));
 }
 

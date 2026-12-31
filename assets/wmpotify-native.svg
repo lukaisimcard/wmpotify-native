@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- wmpotify-native icon: an Aero glass orb with a beamed music note -->
+  <defs>
+    <radialGradient id="body" cx="50%" cy="66%" r="64%">
+      <stop offset="0" stop-color="#7df0c8"/>
+      <stop offset="0.42" stop-color="#1fb08a"/>
+      <stop offset="0.78" stop-color="#0a6a6e"/>
+      <stop offset="1" stop-color="#05333f"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9fffb"/>
+      <stop offset="0.5" stop-color="#1b7f80"/>
+      <stop offset="1" stop-color="#022a33"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="100%" r="55%">
+      <stop offset="0" stop-color="#d9fff2" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#d9fff2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d8f3ee"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0.6" stop-color="#000" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="orb"><circle cx="128" cy="124" r="108"/></clipPath>
+  </defs>
+
+  <ellipse cx="128" cy="238" rx="92" ry="14" fill="url(#shadow)"/>
+  <circle cx="128" cy="124" r="112" fill="url(#rim)"/>
+  <circle cx="128" cy="124" r="108" fill="url(#body)"/>
+
+  <g clip-path="url(#orb)">
+    <ellipse cx="128" cy="232" rx="104" ry="72" fill="url(#glow)"/>
+
+    <!-- beamed eighth notes, with a soft dark edge for depth -->
+    <g transform="translate(4,6)" fill="#043b3f" opacity="0.35">
+      <path d="M100 74 L178 58 L178 152 A20 16 -18 1 1 166 138 L166 92 L112 103 L112 166 A20 16 -18 1 1 100 152 Z"/>
+    </g>
+    <path d="M100 74 L178 58 L178 152 A20 16 -18 1 1 166 138 L166 92 L112 103 L112 166 A20 16 -18 1 1 100 152 Z"
+          fill="url(#note)"/>
+
+    <path d="M34 112 C 40 50, 90 22, 128 22 C 166 22, 216 50, 222 112 C 190 92, 160 86, 128 86 C 96 86, 66 92, 34 112 Z"
+          fill="url(#shine)" opacity="0.8"/>
+  </g>
+  <circle cx="128" cy="124" r="107" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+</svg>

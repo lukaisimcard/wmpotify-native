@@ -24,7 +24,7 @@ Window {
     readonly property bool showExtras: card || mini.width - (cap.x + cap.width) >= 64
     flags: Qt.Window | Qt.WindowStaysOnTopHint
     color: "transparent"
-    title: store.playing && store.track ? store.track.name + " - wmpotify" : "wmpotify"
+    title: store.playing && store.track ? store.track.name + " - wmpotify-native" : "wmpotify-native"
 
     onClosing: (close) => { close.accepted = false; mini.restore(); }
 

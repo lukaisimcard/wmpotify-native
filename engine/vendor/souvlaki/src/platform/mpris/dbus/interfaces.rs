@@ -32,9 +32,9 @@ where
         move |b| {
             b.property("Identity")
                 .get(move |_, _| Ok(friendly_name.clone()));
-            // WMPotify: name the desktop file so media widgets show its icon
+            // wmpotify-native: name the desktop file so media widgets show its icon
             b.property("DesktopEntry")
-                .get(|_, _| Ok("glassplayer".to_string()));
+                .get(|_, _| Ok("wmpotify-native".to_string()));
 
             register_method(b, &event_handler, "Raise", MediaControlEvent::Raise);
             register_method(b, &event_handler, "Quit", MediaControlEvent::Quit);

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=wmpotify-native
+GenericName=Music Player
+Comment=Native Spotify client in the Windows Media Player style
+Exec=wmpotify-native
+Icon=wmpotify-native
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=wmpotify-native
+Actions=Quit;
+
+[Desktop Action Quit]
+Name=Stop music and quit
+Exec=wmpotify-native --quit

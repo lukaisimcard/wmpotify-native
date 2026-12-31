@@ -338,13 +338,13 @@ impl AppClient {
         Ok(())
     }
 
-    /// Glass Player: run `f` on the local Connect player when it exists.
+    /// wmpotify-native: run `f` on the local Connect player when it exists.
     #[cfg(feature = "streaming")]
     pub fn with_spirc<R>(&self, f: impl FnOnce(&librespot_connect::Spirc) -> R) -> Option<R> {
         self.stream_conn.lock().as_ref().map(f)
     }
 
-    /// Glass Player: device id of the integrated player.
+    /// wmpotify-native: device id of the integrated player.
     pub async fn local_device_id(&self) -> String {
         self.spotify.session().await.device_id().to_string()
     }
@@ -399,7 +399,7 @@ impl AppClient {
             _ => {}
         }
 
-        // Glass Player: when the integrated player is active, handle controls (media keys,
+        // wmpotify-native: when the integrated player is active, handle controls (media keys,
         // MPRIS, app buttons) on it directly instead of through the rate-limited Web API.
         #[cfg(feature = "streaming")]
         {

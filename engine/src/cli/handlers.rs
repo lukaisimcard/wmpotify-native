@@ -195,7 +195,7 @@ pub fn handle_cli_subcommand(cmd: &str, args: &ArgMatches) -> Result<()> {
 
             let auth_config = AuthConfig::new(configs)?;
             let creds = crate::auth::get_creds(&auth_config, true, false)?;
-            // Glass Player: connect once so librespot stores reusable credentials in the cache.
+            // wmpotify-native: connect once so librespot stores reusable credentials in the cache.
             rt.block_on(async {
                 let session = auth_config.session();
                 session.connect(creds, true).await

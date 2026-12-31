@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Glass Player: what the local player is doing, from librespot's own events.
+/// wmpotify-native: what the local player is doing, from librespot's own events.
 /// Lets the app show playback without Web API polling (which is rate limited).
 #[derive(Default, Clone)]
 pub struct LocalNow {

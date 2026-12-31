@@ -6,6 +6,8 @@
 #include <QtQml/QQmlNetworkAccessManagerFactory>
 #include <QtQuick/QQuickWindow>
 #include <KWindowEffects>
+#include <QtCore/QUrl>
+#include <QtQml/QQmlContext>
 
 namespace {
 class DiskCacheFactory : public QQmlNetworkAccessManagerFactory {
@@ -35,20 +37,28 @@ void install_disk_cache(QQmlApplicationEngine &engine, rust::Str dir) {
 }
 
 void setup_app_identity() {
-    QGuiApplication::setOrganizationName(QStringLiteral("glassplayer"));
-    QGuiApplication::setApplicationName(QStringLiteral("glassplayer"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("wmpotify"));
-    QGuiApplication::setDesktopFileName(QStringLiteral("glassplayer"));
-    // window / taskbar icon: the rendered wmpotify icon at every size
-    QIcon icon;
-    const QString dir = QStringLiteral("/mnt/data/glassplayer/icons/");
-    for (int s : {16, 22, 24, 32, 48, 64, 128, 256})
-        icon.addFile(dir + QStringLiteral("wmpotify_%1.png").arg(s), QSize(s, s));
-    if (icon.isNull())
-        icon = QIcon::fromTheme(QStringLiteral("wmpotify"));
-    QGuiApplication::setWindowIcon(icon);
+    QGuiApplication::setOrganizationName(QStringLiteral("wmpotify-native"));
+    QGuiApplication::setApplicationName(QStringLiteral("wmpotify-native"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("wmpotify-native"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("wmpotify-native"));
+    // window / taskbar icon from the icon theme (installed by install.sh)
+    QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("wmpotify-native"),
+                                                    QIcon::fromTheme(QStringLiteral("audio-player"))));
     // windows need an alpha channel so the glass areas can be see-through
     QQuickWindow::setDefaultAlphaBuffer(true);
+}
+
+// Where QML loads the skin bitmaps from (Theme.skin): the downloaded
+// WMPotify skin and its black-and-white copy for the dark theme.
+void set_skin_roots(QQmlApplicationEngine &engine, rust::Str skin, rust::Str mono) {
+    auto url = [](rust::Str p) {
+        QString dir = QString::fromUtf8(p.data(), int(p.size()));
+        if (!dir.endsWith(QLatin1Char('/')))
+            dir += QLatin1Char('/');
+        return QUrl::fromLocalFile(dir).toString();
+    };
+    engine.rootContext()->setContextProperty(QStringLiteral("skinRoot"), url(skin));
+    engine.rootContext()->setContextProperty(QStringLiteral("skinRootMono"), url(mono));
 }
 
 void enable_blur(QQmlApplicationEngine &engine) {
