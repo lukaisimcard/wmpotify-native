@@ -77,8 +77,10 @@ fn main() {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
-    // The window was closed: stop the playback engine too, so nothing keeps
-    // running (or playing) in the background.
-    drop(qml);
+    // The window was closed: stop the playback engine first, so nothing keeps
+    // running (or playing) in the background, let Qt save settings, then exit
+    // the process outright (no thread or Qt object can keep it alive).
     engine::stop_daemon();
+    drop(qml);
+    std::process::exit(0);
 }

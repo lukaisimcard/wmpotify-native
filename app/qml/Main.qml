@@ -6,6 +6,12 @@ import com.glassplayer.app
 
 Window {
     id: win
+    // Closing the main window always ends the app (and with it the engine),
+    // whatever other windows Qt still counts as open.
+    onClosing: (close) => {
+        backend.stopEngine();
+        Qt.quit();
+    }
     width: ui.w
     height: ui.h
     minimumWidth: 780
