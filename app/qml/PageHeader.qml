@@ -128,9 +128,27 @@ Item {
         tip: "Play"
         onClicked: ph.play()
     }
+    // the same shuffle control as the player bar: Off -> Shuffle -> Smart Shuffle -> Off
+    Canvas {
+        id: shuf
+        x: 97; y: 274
+        width: 30; height: 30
+        property bool h: sfm.containsMouse
+        property string mode: store.shuffleMode
+        onHChanged: requestPaint()
+        onModeChanged: requestPaint()
+        onPaint: Glyphs.paint(getContext("2d"), mode === "smart" ? "smartshuffle" : "shuffle", width, height,
+                              mode !== "off" || h ? Theme.wmpHilight : Theme.wmpSub)
+        MouseArea { id: sfm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.cycleShuffle() }
+        ToolTipLite {
+            text: shuf.mode === "smart" ? "Smart Shuffle on. Click to turn shuffle off"
+                : shuf.mode === "shuffle" ? "Shuffle on. Click for Smart Shuffle" : "Turn shuffle on"
+            shown: sfm.containsMouse
+        }
+    }
     Rectangle {                         // Save / Follow
         visible: ph.saveKind !== "" && ph.saveId !== ""
-        x: 97
+        x: 142
         y: 277
         width: saveText.implicitWidth + 26
         height: 26

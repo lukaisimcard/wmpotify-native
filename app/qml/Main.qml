@@ -105,7 +105,8 @@ Window {
         property string contextUri: ""
         property string deviceName: ""
         property string lastTrackId: ""
-        property int volumeHoldUntil: 0
+        property real volumeHoldUntil: 0       // ms timestamps: real, an int overflows
+        property real shuffleHoldUntil: 0      // ignore stale polls right after a shuffle change
         property real seekHoldUntil: 0
 
         // library
@@ -535,7 +536,8 @@ Window {
                 progressMs = p.progress_ms !== undefined && p.progress_ms !== null ? p.progress_ms : 0;
                 progressAt = Date.now();
             }
-            shuffle = !!p.shuffle_state;
+            if (Date.now() > shuffleHoldUntil)
+                shuffle = !!p.shuffle_state;
             repeat = p.repeat_state || "off";
             contextUri = p.context ? (p.context.uri || "") : "";
             if (p.device) {
@@ -618,6 +620,7 @@ Window {
         readonly property string shuffleMode: smartOn ? "smart" : (shuffle ? "shuffle" : "off")
         function toggleShuffle() { cycleShuffle(); }
         function cycleShuffle() {
+            shuffleHoldUntil = Date.now() + 4000;
             if (smartOn) {                      // Smart Shuffle -> off: back to the list's order
                 smartOn = false;
                 shuffle = false;
