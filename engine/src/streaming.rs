@@ -112,6 +112,12 @@ fn local_update(event: &player::PlayerEvent) {
 /// pause an intentionally playing track.
 static IS_FIRST_CONNECTION: AtomicBool = AtomicBool::new(true);
 
+/// wmpotify-native: set once the user asks for playback (play, a song, a
+/// playlist...). From then on `pause_on_startup` stops interfering, so the
+/// first song the user starts is never paused when Spotify had nothing to
+/// resume.
+pub static USER_STARTED_PLAYBACK: AtomicBool = AtomicBool::new(false);
+
 #[cfg(not(any(
     feature = "rodio-backend",
     feature = "alsa-backend",
@@ -320,7 +326,16 @@ pub async fn new_connection(
         let mut channel = player.get_player_event_channel();
         async move {
             let mut pause_armed = pause_on_startup;
+            let armed_at = std::time::Instant::now();
             while let Some(event) = channel.recv().await {
+                // wmpotify-native: only the automatic resume right after
+                // startup is paused, never playback the user asked for.
+                if pause_armed
+                    && (USER_STARTED_PLAYBACK.load(Ordering::SeqCst)
+                        || armed_at.elapsed() > std::time::Duration::from_secs(30))
+                {
+                    pause_armed = false;
+                }
                 // Suppress Spotify's auto-resume of the previous session on
                 // startup. The `librespot` connect transfer finalizes the
                 // play state asynchronously, so a single reactive pause is not

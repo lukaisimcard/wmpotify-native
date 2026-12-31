@@ -101,6 +101,8 @@ client_port = 8787
 enable_media_control = true
 enable_audio_visualization = true
 enable_cover_image_cache = false
+# opening the app never starts music by itself
+pause_on_startup = true
 
 [device]
 name = "wmpotify-native"
@@ -120,6 +122,28 @@ pub fn ensure_config() {
     let f = dir.join("app.toml");
     if !f.exists() {
         let _ = std::fs::write(f, APP_TOML);
+        return;
+    }
+    // older installs: make sure opening the app never starts music by itself
+    if let Ok(text) = std::fs::read_to_string(&f) {
+        let has = text.lines().any(|l| l.trim_start().starts_with("pause_on_startup"));
+        if !has {
+            let mut out = Vec::new();
+            let mut added = false;
+            for line in text.lines() {
+                if !added && line.trim_start().starts_with('[') {
+                    out.push("# opening the app never starts music by itself".to_string());
+                    out.push("pause_on_startup = true".to_string());
+                    out.push(String::new());
+                    added = true;
+                }
+                out.push(line.to_string());
+            }
+            if !added {
+                out.push("pause_on_startup = true".to_string());
+            }
+            let _ = std::fs::write(&f, out.join("\n") + "\n");
+        }
     }
 }
 

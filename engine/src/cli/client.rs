@@ -442,6 +442,12 @@ async fn handle_playback_request(
     state: Option<&SharedState>,
     command: Command,
 ) -> Result<()> {
+    // wmpotify-native: the user asked for playback, so the startup pause
+    // (pause_on_startup) must leave it alone
+    #[cfg(feature = "streaming")]
+    if !matches!(command, Command::Volume { .. } | Command::SetShuffle(_)) {
+        crate::streaming::USER_STARTED_PLAYBACK.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let playback = if let Some(state) = state {
         state.player.read().buffered_playback.clone()
     } else {
