@@ -18,11 +18,14 @@ QtObject {
     property color accent: "#2871e9"
     property color background: "#242424"
     property color frame: "#0c1a2b"
-    property real frameOpacity: 0.6       // 0 = clear glass, 1 = solid frame
+    // glass opacity (Settings > Colors), for the built-in and custom colors:
+    // 0 = clear glass, 1 = solid frame; -1 = the theme's own value
+    property real glassOpacity: -1
+    readonly property real glassA: glassOpacity >= 0 ? glassOpacity : (custom ? 0.6 : (dark ? 0.50 : 0.22))
     function lum(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; }
     function cc(def, v) { return custom ? v : def; }
     readonly property bool bgLight: lum(background) > 0.5
-    readonly property bool frameLight: lum(frame) * frameOpacity + 0.15 * (1 - frameOpacity) > 0.5
+    readonly property bool frameLight: lum(frame) * glassA + 0.15 * (1 - glassA) > 0.5
     readonly property color cText: bgLight ? "#000000" : "#ececec"
     readonly property color cSub: bgLight ? "#454c53" : "#a8a8a8"
     readonly property color cSub2: bgLight ? "#6f7378" : "#8a8a8a"
@@ -235,7 +238,8 @@ QtObject {
     readonly property color wmpCardHover: cc(pick("#d6e2f1", "#353535"), cCardHover)
     readonly property color wmpFrameLine: Qt.rgba(0, 0, 0, 0.55)
     // Aero glass under the player bar (KWin blurs behind it)
-    readonly property color glassTint: cc(pick(Qt.rgba(0.40, 0.58, 0.74, 0.22), Qt.rgba(0.04, 0.04, 0.04, 0.50)), Qt.rgba(frame.r, frame.g, frame.b, frameOpacity))
+    readonly property color glassTint: custom ? Qt.rgba(frame.r, frame.g, frame.b, glassA)
+                                              : (dark ? Qt.rgba(0.04, 0.04, 0.04, glassA) : Qt.rgba(0.40, 0.58, 0.74, glassA))
     readonly property color glassTextC: cc(pick("#000000", "#ffffff"), (frameLight ? "#000000" : "#ffffff"))
     readonly property color glassGlowC: cc(pick("#ffffff", "#000000"), (frameLight ? "#ffffff" : "#000000"))
     // skin folders are set by the app at start (downloaded WMPotify skin)

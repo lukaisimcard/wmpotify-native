@@ -39,13 +39,13 @@ Window {
         property string accent: "#2871e9"
         property string background: "#242424"
         property string frame: "#0c1a2b"
-        property real frameOpacity: 0.6
+        property real glassOpacity: -1      // -1: the theme's own glass
     }
     Binding { target: Theme; property: "custom"; value: ui.customColors }
     Binding { target: Theme; property: "accent"; value: ui.accent }
     Binding { target: Theme; property: "background"; value: ui.background }
     Binding { target: Theme; property: "frame"; value: ui.frame }
-    Binding { target: Theme; property: "frameOpacity"; value: ui.frameOpacity }
+    Binding { target: Theme; property: "glassOpacity"; value: ui.glassOpacity }
 
     property string themeOverride: ""
     property string userOverride: ""          // --user=NAME (screenshots)

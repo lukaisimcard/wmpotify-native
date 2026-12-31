@@ -218,6 +218,8 @@ fn base_cmd() -> Command {
 pub fn start_daemon() -> std::io::Result<()> {
     let mut c = base_cmd();
     c.arg("-d").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // the engine exits by itself once this app process is gone (parent_watch.rs)
+    c.env("WMPOTIFY_PARENT_PID", std::process::id().to_string());
     let mut child = c.spawn()?;
     #[cfg(windows)]
     {
@@ -247,7 +249,10 @@ pub fn stop_daemon() {
     let cfg = config_dir().to_string_lossy().to_string();
     if cfg!(windows) {
         #[cfg(windows)]
-        stop_remembered("engine.pid");
+        {
+            stop_remembered("engine.pid");
+            stop_all_engines_windows();
+        }
         return;
     }
     let _ = Command::new("pkill").arg("-f").arg(format!("wmpotify-native-engine -c {cfg} -C .* -d")).status();
@@ -287,6 +292,48 @@ fn kill_with_app(child: &Child) {
         );
         AssignProcessToJobObject(job, child.as_raw_handle() as _);
         // the job handle is deliberately kept open until the app exits
+    }
+}
+
+/// Stop every running wmpotify-native-engine.exe (the name is this app's
+/// own), including ones left over from an earlier version, run or install
+/// folder. Uses the Windows process list directly (no PowerShell or taskkill).
+#[cfg(windows)]
+fn stop_all_engines_windows() {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snap, &mut e) != 0;
+        while more {
+            let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case(ENGINE) {
+                let h = OpenProcess(
+                    PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                    0,
+                    e.th32ProcessID,
+                );
+                if !h.is_null() {
+                    if TerminateProcess(h, 0) != 0 {
+                        WaitForSingleObject(h, 3000);
+                    }
+                    CloseHandle(h);
+                }
+            }
+            more = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
     }
 }
 

@@ -263,6 +263,15 @@ Flickable {
         }
         Section { text: "Colors" }
         Row_ {
+            title: "Glass opacity"
+            note: "How see-through the top bar and player bar are. Higher looks solid, for systems without glass."
+            Row {
+                spacing: 10
+                Slim { from: 0; to: 1; stepSize: 0.05; value: Theme.glassA; onMoved: ui.glassOpacity = value }
+                LinkButton { text: "Default"; visible: ui.glassOpacity >= 0; onClicked: ui.glassOpacity = -1 }
+            }
+        }
+        Row_ {
             title: "Custom colors"
             note: "Use your own accent, background and window frame colors."
             Toggle { on: ui.customColors; onToggled: (v) => ui.customColors = v }
@@ -285,7 +294,7 @@ Flickable {
                 current: ""
                 onPicked: (v) => {
                     var p = presets[v];
-                    ui.accent = p[0]; ui.background = p[1]; ui.frame = p[2]; ui.frameOpacity = p[3];
+                    ui.accent = p[0]; ui.background = p[1]; ui.frame = p[2]; ui.glassOpacity = p[3];
                 }
             }
         }
@@ -321,16 +330,10 @@ Flickable {
         }
         Row_ {
             visible: ui.customColors
-            title: "Frame opacity"
-            note: "Lower shows the glass behind the frame. Use a high value if your system shows no glass."
-            Slim { from: 0; to: 1; stepSize: 0.05; value: ui.frameOpacity; onMoved: ui.frameOpacity = value }
-        }
-        Row_ {
-            visible: ui.customColors
             title: "Reset colors"
             LinkButton {
                 text: "Reset"
-                onClicked: { ui.accent = "#2871e9"; ui.background = "#242424"; ui.frame = "#0c1a2b"; ui.frameOpacity = 0.6; }
+                onClicked: { ui.accent = "#2871e9"; ui.background = "#242424"; ui.frame = "#0c1a2b"; ui.glassOpacity = -1; }
             }
         }
 

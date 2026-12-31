@@ -5,6 +5,7 @@ mod command;
 mod config;
 #[cfg(feature = "streaming")]
 mod discord;
+mod parent_watch;
 mod event;
 mod key;
 mod log_layer;
@@ -322,6 +323,10 @@ fn main() -> Result<()> {
             }
 
             let state = std::sync::Arc::new(state::State::new(is_daemon, log_buffer));
+
+            // wmpotify-native: exit when the app window that started us is gone
+            // (started after daemonizing: threads do not survive the fork)
+            parent_watch::spawn();
 
             // wmpotify-native: Discord Rich Presence. Started after daemonizing:
             // threads started before the fork do not survive it.
