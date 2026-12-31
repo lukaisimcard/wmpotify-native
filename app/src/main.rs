@@ -4,6 +4,7 @@
 mod backend;
 mod engine;
 mod skin;
+mod update;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
 
@@ -34,6 +35,17 @@ fn main() {
         return;
     }
     engine::migrate_old_config();
+    update::cleanup();
+    // testing aid: --install-update=ASSET_URL,SUMS_URL,ASSET_NAME
+    if let Some(a) = args.iter().find_map(|a| a.strip_prefix("--install-update=")) {
+        let p: Vec<&str> = a.splitn(3, ',').collect();
+        match (p.len() == 3).then(|| update::install(p[0], p[1], p[2])) {
+            Some(Ok(())) => println!("updated"),
+            Some(Err(e)) => { eprintln!("update failed: {e}"); std::process::exit(1); }
+            None => { eprintln!("usage: --install-update=ASSET_URL,SUMS_URL,ASSET_NAME"); std::process::exit(2); }
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--fetch-skin") {
         if let Err(e) = skin::ensure() {
             eprintln!("wmpotify-native: {e}");

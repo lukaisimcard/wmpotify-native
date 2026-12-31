@@ -248,6 +248,14 @@ Item {
             Image { anchors.fill: parent; z: -1; smooth: false; visible: parent.hovered || parent.pressed
                     source: Theme.img("playerbar/" + (parent.pressed ? "btn_21_pressed" : "btn_21_hover") + ".png") }
         }
+        Extra {
+            readonly property bool elsewhere: store.deviceName !== "" && store.deviceName !== store.localName
+            base: elsewhere ? "playerbar/connect_phone" : "playerbar/connect"
+            hoverName: elsewhere ? base : "playerbar/connect_hover"
+            pressedName: elsewhere ? base : "playerbar/connect_pressed"
+            tip: elsewhere ? "Playing on " + store.deviceName : "Connect to a device"
+            onClicked: devicesMenu.visible ? devicesMenu.visible = false : devicesMenu.open()
+        }
         Extra { base: "playerbar/npv"; hoverName: base + "_hover"; tip: "Now Playing"; onClicked: ui.tab = ui.tab === 0 ? 1 : 0 }
         Extra { base: "playerbar/lyrics"; tip: "Lyrics"; onClicked: ui.tab = ui.tab === 2 ? 1 : 2 }
         Extra { base: "playerbar/queue"; tip: "Show or hide the list pane"; onClicked: ui.listPane = !ui.listPane

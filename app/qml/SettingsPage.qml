@@ -11,7 +11,7 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBarXP {}
 
-    readonly property string appVersion: "0.2.0"
+    readonly property string appVersion: backend.appVersion()
     property var dev: JSON.parse(backend.deviceSettings())
     property bool needsRestart: false
 
@@ -21,6 +21,8 @@ Flickable {
         d[key] = value;
         sp.dev = d;
         sp.needsRestart = true;
+        if (key === "name")
+            store.localName = value;
     }
 
     // ---------------------------------------------------------------- parts
@@ -320,6 +322,20 @@ Flickable {
             title: store.userName !== "" ? "Signed in as " + store.userName : "Signed in to Spotify"
             note: "Your sign-in is stored on this computer only."
             LinkButton { text: "Sign out"; onClicked: backend.signOut() }
+        }
+
+        Section { text: "Updates" }
+        Row_ {
+            title: "Check for updates automatically"
+            note: "Looks for new versions on GitHub. Nothing is installed until you choose Update now."
+            Toggle { on: ui.autoUpdate; onToggled: (v) => ui.autoUpdate = v }
+        }
+        Row_ {
+            title: store.updateState === "available" ? "Version " + store.update.version + " is available" : "You have version " + sp.appVersion
+            LinkButton {
+                text: store.updateState === "available" ? "Update now" : "Check now"
+                onClicked: store.updateState === "available" ? store.installUpdate() : store.checkUpdates(true)
+            }
         }
 
         Section { text: "About" }

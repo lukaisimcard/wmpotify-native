@@ -55,15 +55,23 @@ jobs:
           Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md $out/
           Copy-Item engine/LICENSE "$out/LICENSE.spotify_player"
           $ver = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "dev" }
-          Compress-Archive -Path $out -DestinationPath "dist/wmpotify-native-$ver-windows-x64.zip"
+          $zip = "wmpotify-native-$ver-windows-x64.zip"
+          Compress-Archive -Path $out -DestinationPath "dist/$zip"
+          # checksum list the in-app updater verifies downloads against
+          $hash = (Get-FileHash "dist/$zip" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Encoding ascii "dist/SHA256SUMS-windows" "$hash  $zip`n"
 
       - uses: actions/upload-artifact@v4
         with:
           name: wmpotify-native-windows-x64
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS-windows
 
       - name: Attach to release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS-windows

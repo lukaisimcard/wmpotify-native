@@ -30,6 +30,7 @@ Window {
         property string lastPage: "home"
         property bool keepPlaying: false    // keep music going after the window closes
         property bool discord: true         // Discord "Listening to" status
+        property bool autoUpdate: true      // check GitHub for new versions
         property string themeMode: "system" // system, light, dark
         property real rowScale: 1.0         // song lists: size of rows and text
         property int rowGap: 0              // song lists: extra space between rows (px)
@@ -135,6 +136,88 @@ Window {
         function say(msg) {
             toast = msg;
             toastTimer.restart();
+        }
+
+        // ---- updates (GitHub releases) ---------------------------------
+        property var update: null           // { version, assetUrl, sumsUrl, asset, page }
+        property string updateState: ""     // "", "available", "installing", "failed"
+        property string updateError: ""
+        function newer(a, b) {              // is version a newer than b?
+            var x = a.split("."), y = b.split(".");
+            for (var i = 0; i < 3; i++) {
+                var d = (parseInt(x[i]) || 0) - (parseInt(y[i]) || 0);
+                if (d !== 0)
+                    return d > 0;
+            }
+            return false;
+        }
+        function checkUpdates(manual) {
+            seq += 1;
+            var tag = "r" + seq;
+            cbs[tag] = function (ok, r) {
+                if (!ok || !r || !r.tag_name) {
+                    if (manual) say("Couldn't check for updates");
+                    return;
+                }
+                var v = String(r.tag_name).replace(/^v/, "");
+                if (!newer(v, backend.appVersion())) {
+                    if (manual) say("wmpotify-native is up to date");
+                    return;
+                }
+                var an = backend.updateAssetName(v), sn = backend.updateSumsName(), a = "", s = "";
+                for (var i = 0; i < (r.assets || []).length; i++) {
+                    if (r.assets[i].name === an) a = r.assets[i].browser_download_url;
+                    if (r.assets[i].name === sn) s = r.assets[i].browser_download_url;
+                }
+                if (a === "" || s === "") {
+                    if (manual) say("Version " + v + " isn't ready for this system yet");
+                    return;
+                }
+                update = { version: v, assetUrl: a, sumsUrl: s, asset: an, page: r.html_url };
+                updateState = "available";
+            };
+            backend.fetch(tag, "https://api.github.com/repos/lukaisimcard/wmpotify-native/releases/latest");
+        }
+        function installUpdate() {
+            if (!update)
+                return;
+            updateState = "installing";
+            seq += 1;
+            var tag = "r" + seq;
+            cbs[tag] = function (ok, p, raw) {
+                if (ok) {
+                    backend.relaunch();
+                    Qt.quit();
+                } else {
+                    updateState = "failed";
+                    updateError = raw;
+                }
+            };
+            backend.installUpdate(tag, update.assetUrl, update.sumsUrl, update.asset);
+        }
+
+        // ---- Spotify Connect devices ----------------------------------
+        property var devices: []
+        // this computer's name in Spotify Connect (Settings > Device name)
+        property string localName: JSON.parse(backend.deviceSettings()).name || "wmpotify-native"
+        property bool devicesLoading: false
+        function loadDevices() {
+            devicesLoading = true;
+            request({ Get: { Key: "Devices" } }, function (ok, d) {
+                devicesLoading = false;
+                devices = ok && Array.isArray(d) ? d : [];
+            });
+        }
+        function connectDevice(d) {
+            if (d.is_active || !d.id)
+                return;
+            say("Playing on " + d.name + "\u2026");
+            request({ Connect: { Id: d.id } }, function (ok, r, raw) {
+                if (!ok)
+                    say("Couldn't switch to " + d.name);
+                refreshSoon.restart();
+                refreshLater.restart();
+            });
         }
 
         // ---- conversions --------------------------------------------
@@ -461,6 +544,12 @@ Window {
         interval: 900
         onTriggered: store.pollPlayback()
     }
+    Timer {                                     // update check: soon after start, then every 6 h
+        interval: 8000
+        running: ui.autoUpdate
+        repeat: true
+        onTriggered: { interval = 6 * 3600 * 1000; store.checkUpdates(false); }
+    }
     Timer {
         id: toastTimer
         interval: 3500
@@ -615,6 +704,130 @@ Window {
             Text { id: toastText; anchors.centerIn: parent; text: store.toast; font.family: Theme.font; font.pixelSize: 12; color: Theme.tipText }
         }
 
+        // update available / installing / failed
+        Rectangle {
+            id: updateCard
+            visible: store.updateState !== ""
+            z: 40
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.bottom: playerBar.top
+            anchors.bottomMargin: 12
+            width: 300
+            height: ucol.implicitHeight + 24
+            radius: 4
+            color: Theme.menu
+            border.color: Theme.menuEdge
+            component CardButton: Rectangle {
+                id: cb
+                property string text: ""
+                property bool primary: false
+                signal clicked
+                width: cbt.implicitWidth + 24
+                height: 26
+                radius: 3
+                color: primary ? (cbm.containsMouse ? Qt.lighter(Theme.wmpHilight, 1.15) : Theme.wmpHilight)
+                               : (cbm.containsMouse ? Theme.wmpCardHover : Theme.wmpCard)
+                border.color: primary ? Theme.wmpHilight : Theme.wmpHeaderLine
+                Text { id: cbt; anchors.centerIn: parent; text: cb.text; color: cb.primary ? Theme.wmpMain : Theme.text; font.family: Theme.font; font.pixelSize: 12 }
+                MouseArea { id: cbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cb.clicked() }
+            }
+            Column {
+                id: ucol
+                x: 12
+                y: 12
+                width: parent.width - 24
+                spacing: 8
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: Theme.text
+                    text: store.updateState === "installing" ? "Updating to " + store.update.version + "\u2026"
+                        : store.updateState === "failed" ? "The update didn't work"
+                        : store.update ? "wmpotify-native " + store.update.version + " is available" : ""
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                    color: Theme.textDim
+                    text: store.updateState === "installing" ? "wmpotify-native restarts by itself when it's done."
+                        : store.updateState === "failed" ? store.updateError
+                        : "Music stops for a moment while it updates."
+                }
+                Row {
+                    spacing: 8
+                    visible: store.updateState !== "installing"
+                    CardButton { primary: true; text: store.updateState === "failed" ? "Try again" : "Update now"; onClicked: store.installUpdate() }
+                    CardButton { text: "What's new"; onClicked: Qt.openUrlExternally(store.update.page) }
+                    CardButton { text: "Later"; onClicked: store.updateState = "" }
+                }
+            }
+        }
+
+        // Spotify Connect: pick the device that plays (opened from the player bar)
+        MouseArea {
+            anchors.fill: parent
+            visible: devicesMenu.visible
+            z: 49
+            onClicked: devicesMenu.visible = false
+        }
+        Rectangle {
+            id: devicesMenu
+            visible: false
+            z: 50
+            x: parent.width - width - 8
+            y: playerBar.y - height + 6
+            width: 270
+            height: devCol.implicitHeight + 6
+            color: Theme.menu
+            border.color: Theme.menuEdge
+            function open() {
+                store.loadDevices();
+                visible = true;
+            }
+            Column {
+                id: devCol
+                anchors.fill: parent
+                anchors.margins: 3
+                Text {
+                    x: 8
+                    height: 26
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Connect to a device"
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: Theme.text
+                }
+                Repeater {
+                    model: store.devices
+                    MenuItemLite {
+                        required property var modelData
+                        mark: modelData.is_active ? "radio" : ""
+                        text: modelData.name + "   \u00b7 " + ({ computer: "Computer", smartphone: "Phone", speaker: "Speaker", tablet: "Tablet", tv: "TV", castvideo: "Cast", castaudio: "Cast", game_console: "Console", automobile: "Car" }[String(modelData._type).toLowerCase()] || "Device")
+                        onClicked: { store.connectDevice(modelData); devicesMenu.visible = false; }
+                    }
+                }
+                Text {
+                    x: 8
+                    width: parent.width - 16
+                    visible: store.devices.length <= 1
+                    topPadding: 4
+                    bottomPadding: 6
+                    wrapMode: Text.WordWrap
+                    text: store.devicesLoading ? "Looking for devices\u2026" : "To see more devices, open Spotify on your phone or another computer on the same account."
+                    font.family: Theme.font
+                    font.pixelSize: 11
+                    color: Theme.textDim
+                }
+            }
+        }
+
         // options menu under the user button
         MouseArea {
             anchors.fill: parent
@@ -636,20 +849,20 @@ Window {
                 id: optCol
                 anchors.fill: parent
                 anchors.margins: 3
-                MenuItemLite { text: "    Settings\u2026"; onClicked: { store.go({ kind: "settings" }); optionsMenu.visible = false; } }
-                MenuItemLite { text: (ui.themeMode === "system" ? "\u2022 " : "    ") + "Theme: follow system"; onClicked: { ui.themeMode = "system"; optionsMenu.visible = false; } }
-                MenuItemLite { text: (ui.themeMode === "light" ? "\u2022 " : "    ") + "Theme: Aero light"; onClicked: { ui.themeMode = "light"; optionsMenu.visible = false; } }
-                MenuItemLite { text: (ui.themeMode === "dark" ? "\u2022 " : "    ") + "Theme: Aero dark"; onClicked: { ui.themeMode = "dark"; optionsMenu.visible = false; } }
+                MenuItemLite { text: "Settings\u2026"; onClicked: { store.go({ kind: "settings" }); optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.themeMode === "system" ? "radio" : ""; text: "Theme: follow system"; onClicked: { ui.themeMode = "system"; optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.themeMode === "light" ? "radio" : ""; text: "Theme: Aero light"; onClicked: { ui.themeMode = "light"; optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.themeMode === "dark" ? "radio" : ""; text: "Theme: Aero dark"; onClicked: { ui.themeMode = "dark"; optionsMenu.visible = false; } }
                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
-                MenuItemLite { text: (ui.listPane ? "\u2713 " : "    ") + "Show list pane"; onClicked: { ui.listPane = !ui.listPane; optionsMenu.visible = false; } }
-                MenuItemLite { text: "    Switch to mini player"; onClicked: { ui.mini = true; optionsMenu.visible = false; } }
-                MenuItemLite { text: (ui.keepPlaying ? "\u2713 " : "    ") + "Keep playing after closing"; onClicked: { ui.keepPlaying = !ui.keepPlaying; optionsMenu.visible = false; } }
-                MenuItemLite { text: (ui.discord ? "\u2713 " : "    ") + "Show on Discord"; onClicked: { ui.discord = !ui.discord; backend.setDiscord(ui.discord); optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.listPane ? "check" : ""; text: "Show list pane"; onClicked: { ui.listPane = !ui.listPane; optionsMenu.visible = false; } }
+                MenuItemLite { text: "Switch to mini player"; onClicked: { ui.mini = true; optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.keepPlaying ? "check" : ""; text: "Keep playing after closing"; onClicked: { ui.keepPlaying = !ui.keepPlaying; optionsMenu.visible = false; } }
+                MenuItemLite { mark: ui.discord ? "check" : ""; text: "Show on Discord"; onClicked: { ui.discord = !ui.discord; backend.setDiscord(ui.discord); optionsMenu.visible = false; } }
                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
-                MenuItemLite { text: "    Refresh library"; onClicked: { store.albums = []; store.artists = []; store.top = []; store.loadLibrary(); store.ensure(store.page.kind); optionsMenu.visible = false; } }
-                MenuItemLite { text: "    Restart player engine"; onClicked: { backend.restartEngine(); optionsMenu.visible = false; } }
-                MenuItemLite { text: "    Sign out"; onClicked: { backend.signOut(); optionsMenu.visible = false; } }
-                MenuItemLite { text: "    Stop music and quit"; onClicked: { backend.stopEngine(); Qt.quit(); } }
+                MenuItemLite { text: "Refresh library"; onClicked: { store.albums = []; store.artists = []; store.top = []; store.loadLibrary(); store.ensure(store.page.kind); optionsMenu.visible = false; } }
+                MenuItemLite { text: "Restart player engine"; onClicked: { backend.restartEngine(); optionsMenu.visible = false; } }
+                MenuItemLite { text: "Sign out"; onClicked: { backend.signOut(); optionsMenu.visible = false; } }
+                MenuItemLite { text: "Stop music and quit"; onClicked: { backend.stopEngine(); Qt.quit(); } }
             }
         }
 

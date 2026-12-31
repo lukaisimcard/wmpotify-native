@@ -43,6 +43,7 @@ fn main() {
         // blur-behind via user32 (looked up at run time); app icon for the .exe
         builder.build();
         println!("cargo:rustc-link-lib=user32");
+        println!("cargo:rustc-link-lib=dwmapi");
         embed_resource::compile("../packaging/windows/wmpotify-native.rc", embed_resource::NONE)
             .manifest_optional()
             .unwrap();

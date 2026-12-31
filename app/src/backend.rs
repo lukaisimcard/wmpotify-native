@@ -57,6 +57,34 @@ pub mod qobject {
         #[cxx_name = "setDeviceSetting"]
         fn set_device_setting(self: Pin<&mut Backend>, key: &QString, json_value: &QString);
 
+        /// This build's version, e.g. "0.2.0".
+        #[qinvokable]
+        #[cxx_name = "appVersion"]
+        fn app_version(self: &Backend) -> QString;
+
+        /// GET a URL (GitHub release info); the body arrives through `reply`.
+        #[qinvokable]
+        fn fetch(self: Pin<&mut Backend>, tag: &QString, url: &QString);
+
+        /// File name of this platform's package in release `version`.
+        #[qinvokable]
+        #[cxx_name = "updateAssetName"]
+        fn update_asset_name(self: &Backend, version: &QString) -> QString;
+
+        /// File name of this platform's checksum list in a release.
+        #[qinvokable]
+        #[cxx_name = "updateSumsName"]
+        fn update_sums_name(self: &Backend) -> QString;
+
+        /// Download, verify and install an update; result through `reply`.
+        #[qinvokable]
+        #[cxx_name = "installUpdate"]
+        fn install_update(self: Pin<&mut Backend>, tag: &QString, asset_url: &QString, sums_url: &QString, asset: &QString);
+
+        /// Start a fresh copy of the app (after an update); QML then quits.
+        #[qinvokable]
+        fn relaunch(self: &Backend);
+
         /// "linux" or "windows", for platform-specific wording in QML.
         #[qinvokable]
         fn platform(self: &Backend) -> QString;
@@ -243,6 +271,52 @@ impl qobject::Backend {
 
     fn set_device_setting(self: Pin<&mut Self>, key: &QString, json_value: &QString) {
         engine::set_device_setting(&key.to_string(), &json_value.to_string());
+    }
+
+    fn app_version(&self) -> QString {
+        QString::from(crate::update::VERSION)
+    }
+
+    fn fetch(self: Pin<&mut Self>, tag: &QString, url: &QString) {
+        let qt = self.qt_thread();
+        let (tag, url) = (tag.to_string(), url.to_string());
+        std::thread::spawn(move || {
+            let res = crate::update::fetch(&url);
+            let _ = qt.queue(move |mut b| {
+                let (ok, data) = match res {
+                    Ok(d) => (true, d),
+                    Err(e) => (false, e),
+                };
+                b.as_mut().reply(QString::from(&tag), ok, QString::from(&data));
+            });
+        });
+    }
+
+    fn update_asset_name(&self, version: &QString) -> QString {
+        QString::from(crate::update::asset_name(&version.to_string()).as_str())
+    }
+
+    fn update_sums_name(&self) -> QString {
+        QString::from(crate::update::sums_name())
+    }
+
+    fn install_update(self: Pin<&mut Self>, tag: &QString, asset_url: &QString, sums_url: &QString, asset: &QString) {
+        let qt = self.qt_thread();
+        let (tag, a, s, n) = (tag.to_string(), asset_url.to_string(), sums_url.to_string(), asset.to_string());
+        std::thread::spawn(move || {
+            let res = crate::update::install(&a, &s, &n);
+            let _ = qt.queue(move |mut b| {
+                let (ok, msg) = match res {
+                    Ok(()) => (true, String::new()),
+                    Err(e) => (false, e),
+                };
+                b.as_mut().reply(QString::from(&tag), ok, QString::from(&msg));
+            });
+        });
+    }
+
+    fn relaunch(&self) {
+        crate::update::relaunch();
     }
 
     fn platform(&self) -> QString {

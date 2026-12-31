@@ -7,6 +7,8 @@
 #include <QtQuick/QQuickWindow>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <dwmapi.h>
+#include <QtCore/QOperatingSystemVersion>
 #else
 #include <KWindowEffects>
 #endif
@@ -68,36 +70,64 @@ void set_skin_roots(QQmlApplicationEngine &engine, rust::Str skin, rust::Str mon
 }
 
 #ifdef Q_OS_WIN
-// Windows 10/11: the same blur-behind DWM gives the taskbar and Start menu
-// (SetWindowCompositionAttribute, ACCENT_ENABLE_BLURBEHIND). It is looked up
-// at run time, so a Windows without it just shows the window unblurred.
+// Windows glass. The client area is first opened up to DWM
+// (DwmExtendFrameIntoClientArea), so Qt's see-through pixels show what DWM
+// draws behind the window. Behind it:
+//  - Windows 11 22H2 and later: the official acrylic backdrop
+//    (DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW)
+//  - Windows 10 / older 11: the taskbar's blur-behind
+//    (SetWindowCompositionAttribute, ACCENT_ENABLE_BLURBEHIND), looked up at
+//    run time so a Windows without it just shows the window unblurred.
 namespace {
 struct AccentPolicy { int state; int flags; unsigned color; int animation; };
 struct CompositionData { int attribute; void *data; SIZE_T size; };
 using SetWca = BOOL(WINAPI *)(HWND, CompositionData *);
 
 void blur_behind(QWindow *w) {
+    const HWND hwnd = reinterpret_cast<HWND>(w->winId());
+    const MARGINS all{-1, -1, -1, -1};
+    DwmExtendFrameIntoClientArea(hwnd, &all);
+
+    if (QOperatingSystemVersion::current().microVersion() >= 22621) {
+        const int acrylic = 3;  // DWMSBT_TRANSIENTWINDOW
+        if (SUCCEEDED(DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */,
+                                            &acrylic, sizeof(acrylic))))
+            return;
+    }
     static auto fn = reinterpret_cast<SetWca>(
         GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
     if (!fn)
         return;
     AccentPolicy accent{3 /* ACCENT_ENABLE_BLURBEHIND */, 0, 0, 0};
     CompositionData data{19 /* WCA_ACCENT_POLICY */, &accent, sizeof(accent)};
-    fn(reinterpret_cast<HWND>(w->winId()), &data);
+    fn(hwnd, &data);
 }
 }
 #endif
+
+namespace {
+void apply_blur(QWindow *w) {
+#ifdef Q_OS_WIN
+    blur_behind(w);
+#else
+    KWindowEffects::enableBlurBehind(w, true);
+#endif
+}
+}
 
 void enable_blur(QQmlApplicationEngine &engine) {
     for (QObject *root : engine.rootObjects()) {
         QList<QWindow *> windows = root->findChildren<QWindow *>();
         if (auto *w = qobject_cast<QWindow *>(root))
             windows.prepend(w);
-        for (QWindow *w : windows)
-#ifdef Q_OS_WIN
-            blur_behind(w);
-#else
-            KWindowEffects::enableBlurBehind(w, true);
-#endif
+        for (QWindow *w : windows) {
+            apply_blur(w);
+            // a native window can be recreated when shown (and the mini
+            // player is shown later): apply again each time it appears
+            QObject::connect(w, &QWindow::visibleChanged, w, [w](bool shown) {
+                if (shown)
+                    apply_blur(w);
+            });
+        }
     }
 }

@@ -78,6 +78,8 @@ Web API requests.
   (turn it off under *Options → Show on Discord*)
 - **Settings** for the app and for Spotify playback (audio quality, normalization,
   autoplay, disk cache, Spotify Connect name)
+- **Spotify Connect**: switch playback between this computer, your phone and other devices
+- **Updates itself**: checks GitHub for new versions and installs them after a checksum check
 - Opens straight to Home, with no splash screen
 
 ## Sign in and Discord
@@ -125,8 +127,9 @@ sudo pacman -S qt6-base qt6-declarative qt6-svg kwindowsystem curl tar
 ### Windows
 
 1. Download `wmpotify-native-<version>-windows-x64.zip` from [Releases](../../releases).
-2. Unzip it anywhere, for example to `C:\Program Files\wmpotify-native` or your
-   Documents folder.
+2. Unzip it to a folder you own, for example `%LOCALAPPDATA%\Programs\wmpotify-native`
+   or your Documents folder. (Not *Program Files*: the built-in updater can't write
+   there.)
 3. Open `wmpotify-native.exe` and sign in to Spotify in the browser window that opens.
    The first start downloads the WMPotify skin (about 2 MB).
 
