@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Controls.Basic
 import QtCore
 import com.glassplayer.app
 
@@ -68,6 +69,22 @@ Window {
         }
     }
 
+    // small button used by the update card and dialogs
+    component CardButton: Rectangle {
+        id: cb
+        property string text: ""
+        property bool primary: false
+        signal clicked
+        width: cbt.implicitWidth + 24
+        height: 26
+        radius: 3
+        color: primary ? (cbm.containsMouse ? Qt.lighter(Theme.wmpHilight, 1.15) : Theme.wmpHilight)
+                       : (cbm.containsMouse ? Theme.wmpCardHover : Theme.wmpCard)
+        border.color: primary ? Theme.wmpHilight : Theme.wmpHeaderLine
+        Text { id: cbt; anchors.centerIn: parent; text: cb.text; color: cb.primary ? Theme.wmpMain : Theme.text; font.family: Theme.font; font.pixelSize: 12 }
+        MouseArea { id: cbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cb.clicked() }
+    }
+
     // ------------------------------------------------------------------
     // Shared state: playback, library data, navigation
     // ------------------------------------------------------------------
@@ -109,7 +126,14 @@ Window {
 
         property string toast: ""
 
+        // Requests made before the engine is ready (a page opened at start)
+        // wait here and are sent once it is, instead of failing silently.
+        property var waiting: []
         function request(obj, cb) {
+            if (backend.engineState !== "ready") {
+                waiting.push([obj, cb]);
+                return;
+            }
             seq += 1;
             var tag = "r" + seq;
             if (cb)
@@ -196,6 +220,148 @@ Window {
             backend.installUpdate(tag, update.assetUrl, update.sumsUrl, update.asset);
         }
 
+        // ---- Spotify Web API (library, playlists, profile) -------------
+        property var me: null               // the signed-in user's profile
+        function api(method, path, query, body, cb) {
+            var q = [];
+            for (var k in (query || {}))
+                q.push([k, String(query[k])]);
+            request({ WebApi: { method: method, path: path, query: q, body: body === undefined ? null : body } }, cb);
+        }
+        function loadMe() {
+            api("GET", "me", {}, null, function (ok, d) {
+                if (ok && d && d.id) {
+                    me = d;
+                    if (win.userOverride === "" && d.display_name)
+                        userName = d.display_name;
+                }
+            });
+        }
+        property var recent: []             // recently played songs (newest first, no repeats)
+        function loadRecent() {
+            api("GET", "me/player/recently-played", { limit: 50 }, null, function (ok, d) {
+                if (!ok || !d || !d.items)
+                    return;
+                var seen = {}, out = [];
+                for (var i = 0; i < d.items.length; i++) {
+                    var r = trackRow(d.items[i].track);
+                    if (r && !seen[r.id]) {
+                        seen[r.id] = true;
+                        out.push(r);
+                    }
+                }
+                recent = out;
+            });
+        }
+        function ownsPlaylist(id) {
+            if (!me)
+                return false;
+            for (var i = 0; i < playlists.length; i++)
+                if (playlists[i].id === id)
+                    return playlists[i].ownerId === me.id;
+            return false;
+        }
+        function myPlaylists() {
+            var out = [];
+            for (var i = 0; i < playlists.length; i++)
+                if (me && playlists[i].ownerId === me.id)
+                    out.push(playlists[i]);
+            return out;
+        }
+        function addToPlaylist(row, pl) {
+            api("POST", "playlists/" + pl.id + "/tracks", {}, { uris: [row.uri] }, function (ok, d, raw) {
+                say(ok ? "Added to " + pl.name : friendly(raw));
+            });
+        }
+        function removeFromPlaylist(row, playlistId, done) {
+            api("DELETE", "playlists/" + playlistId + "/tracks", {}, { tracks: [{ uri: row.uri }] }, function (ok, d, raw) {
+                say(ok ? "Removed \u201c" + row.name + "\u201d" : friendly(raw));
+                if (ok && done)
+                    done();
+            });
+        }
+        function createPlaylist(name, row) {
+            if (!me)
+                return;
+            api("POST", "users/" + me.id + "/playlists", {}, { name: name, public: false }, function (ok, d, raw) {
+                if (!ok || !d || !d.id) {
+                    say(friendly(raw));
+                    return;
+                }
+                say("Created " + name);
+                if (row)
+                    addToPlaylist(row, { id: d.id, name: name });
+                loadLibrary();
+            });
+        }
+        // Save / follow: kind is "album", "artist" or "playlist"
+        function libraryPath(kind, id) {
+            return kind === "album" ? ["me/albums", { ids: id }]
+                 : kind === "artist" ? ["me/following", { type: "artist", ids: id }]
+                 : ["playlists/" + id + "/followers", {}];
+        }
+        function isSaved(kind, id, cb) {
+            var p = kind === "album" ? ["me/albums/contains", { ids: id }]
+                  : kind === "artist" ? ["me/following/contains", { type: "artist", ids: id }]
+                  : ["playlists/" + id + "/followers/contains", {}];
+            api("GET", p[0], p[1], null, function (ok, d) { cb(ok && Array.isArray(d) && d[0] === true); });
+        }
+        function setSaved(kind, id, name, on, cb) {
+            var p = libraryPath(kind, id);
+            api(on ? "PUT" : "DELETE", p[0], p[1], kind === "playlist" ? {} : null, function (ok, d, raw) {
+                if (!ok) {
+                    say(friendly(raw));
+                    return;
+                }
+                say((on ? (kind === "artist" ? "Following " : "Saved ") : (kind === "artist" ? "Unfollowed " : "Removed ")) + name);
+                if (cb)
+                    cb(on);
+                albums = []; artists = []; ensure("albums"); ensure("artists");
+                loadLibrary();
+            });
+        }
+        function songRadio(row) {
+            say("Starting radio for \u201c" + row.name + "\u201d\u2026");
+            request({ Radio: { seed_uri: row.uri } }, function (ok, d, raw) {
+                if (!ok || !Array.isArray(d) || !d.length) {
+                    say("No radio for this song");
+                    return;
+                }
+                var list = [row];
+                for (var i = 0; i < d.length; i++) {
+                    var r = trackRow(d[i]);
+                    if (r && r.id !== row.id)
+                        list.push(r);
+                }
+                playUris(list, 0);
+            });
+        }
+        function copyLink(url) {
+            clip.text = url;
+            clip.selectAll();
+            clip.copy();
+            say("Link copied");
+        }
+
+        // ---- sleep timer ------------------------------------------------
+        property real sleepAt: 0            // Date.now() to pause at; 0 = off
+        property bool sleepEndOfSong: false
+        property int sleepMinutes: 0        // what was chosen (for Settings)
+        function setSleep(minutes) {        // 0 off, -1 end of song
+            sleepMinutes = minutes;
+            sleepEndOfSong = minutes === -1;
+            sleepAt = minutes > 0 ? Date.now() + minutes * 60000 : 0;
+            say(minutes === 0 ? "Sleep timer off" : minutes === -1 ? "Music stops after this song" : "Music stops in " + minutes + " minutes");
+        }
+        function sleepNow() {
+            sleepAt = 0;
+            sleepEndOfSong = false;
+            sleepMinutes = 0;
+            cmd("Pause");
+            say("Sleep timer: music paused");
+        }
+        onLastTrackIdChanged: if (sleepEndOfSong && playing) sleepNow()
+
         // ---- Spotify Connect devices ----------------------------------
         property var devices: []
         // this computer's name in Spotify Connect (Settings > Device name)
@@ -257,7 +423,8 @@ Window {
                 sub = o.owner ? "by " + o.owner[0] : "";
             else if (kind === "artist")
                 sub = "Artist";
-            return { kind: kind, id: Theme.bareId(o.id), name: o.name || "", sub: sub, image: o.image || Theme.bestImage(o.images, 300) };
+            return { kind: kind, id: Theme.bareId(o.id), name: o.name || "", sub: sub, image: o.image || Theme.bestImage(o.images, 300),
+                     ownerId: kind === "playlist" && o.owner ? String(o.owner[1] || "") : "" };
         }
         function cards(kind, list) {
             var out = [];
@@ -271,8 +438,18 @@ Window {
 
         // ---- engine life cycle ---------------------------------------
         function onReady() {
+            var w = waiting;
+            waiting = [];
+            for (var i = 0; i < w.length; i++)
+                request(w[i][0], w[i][1]);
             pollPlayback();
             loadLibrary();
+            loadMe();
+            // load all of Home now, so it is complete when shown
+            ensure("albums");
+            ensure("artists");
+            ensure("top");
+            loadRecent();
         }
 
         function loadLibrary() {
@@ -310,13 +487,25 @@ Window {
             });
         }
 
-        function ensure(kind) {
-            if (kind === "albums" && albums.length === 0)
-                request({ Get: { Key: "UserSavedAlbums" } }, function (ok, d) { if (ok && d) albums = cards("album", d); });
-            if (kind === "artists" && artists.length === 0)
-                request({ Get: { Key: "UserFollowedArtists" } }, function (ok, d) { if (ok && d) artists = cards("artist", d); });
-            if (kind === "top" && top.length === 0)
-                request({ Get: { Key: "UserTopTracks" } }, function (ok, d) { if (ok && d) top = rows(d); });
+        property var loading: ({})          // kinds with a request in flight
+        function ensure(kind, retry) {
+            var key = kind === "albums" ? "UserSavedAlbums" : kind === "artists" ? "UserFollowedArtists"
+                    : kind === "top" ? "UserTopTracks" : "";
+            var have = kind === "albums" ? albums : kind === "artists" ? artists : top;
+            if (key === "" || have.length > 0 || loading[kind])
+                return;
+            loading[kind] = true;
+            request({ Get: { Key: key } }, function (ok, d) {
+                loading[kind] = false;
+                if (ok && d) {
+                    if (kind === "albums") albums = cards("album", d);
+                    else if (kind === "artists") artists = cards("artist", d);
+                    else top = rows(d);
+                } else if (!retry) {            // try once more a little later
+                    retryLater.kinds.push(kind);
+                    retryLater.restart();
+                }
+            });
         }
 
         // ---- playback -------------------------------------------------
@@ -417,7 +606,77 @@ Window {
         }
         function next() { skipReset(); cmd("Next"); }
         function previous() { skipReset(); cmd("Previous"); }
-        function toggleShuffle() { shuffle = !shuffle; cmd("Shuffle"); }
+        function toggleShuffle() {
+            if (smartOn) {                      // Smart Shuffle on: the click turns it off
+                smartOn = false;
+                shuffle = false;
+                cmd({ SetShuffle: false });
+                return;
+            }
+            shuffle = !shuffle;
+            cmd({ SetShuffle: shuffle });
+        }
+
+        // ---- Smart Shuffle --------------------------------------------
+        // Like Spotify's: the list in random order with a recommended song
+        // after every three. Recommendations come from Spotify's own radio,
+        // seeded with a few songs from the list.
+        property bool smartOn: false
+        property var smartIds: ({})         // ids of the recommended songs
+        function smartShuffle(list) {
+            if (!list || !list.length)
+                return;
+            var own = list.slice();
+            for (var i = own.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
+                var t = own[i]; own[i] = own[j]; own[j] = t;
+            }
+            var have = {};
+            for (var k = 0; k < own.length; k++)
+                have[own[k].id] = true;
+            var seeds = own.slice(0, Math.min(3, own.length));
+            var recs = [], pending = seeds.length;
+            say("Smart Shuffle: finding songs you might like\u2026");
+            function finish() {
+                for (var a = recs.length - 1; a > 0; a--) {
+                    var b = Math.floor(Math.random() * (a + 1));
+                    var x = recs[a]; recs[a] = recs[b]; recs[b] = x;
+                }
+                var mixed = [], ids = {};
+                for (var n = 0; n < own.length && mixed.length < 1000; n++) {
+                    mixed.push(own[n]);
+                    if (n % 3 === 2 && recs.length) {
+                        var r = recs.shift();
+                        ids[r.id] = true;
+                        mixed.push(r);
+                    }
+                }
+                smartIds = ids;
+                if (shuffle) {                  // the order is already shuffled
+                    shuffle = false;
+                    cmd({ SetShuffle: false });
+                }
+                playUris(mixed, 0, true);
+                smartOn = true;
+                say(Object.keys(ids).length ? "Smart Shuffle on" : "Smart Shuffle: no recommendations found, shuffling");
+            }
+            for (var s = 0; s < seeds.length; s++) {
+                request({ Radio: { seed_uri: seeds[s].uri } }, function (ok, d) {
+                    if (ok && Array.isArray(d)) {
+                        for (var m = 0; m < d.length; m++) {
+                            var row = trackRow(d[m]);
+                            if (row && !have[row.id]) {
+                                have[row.id] = true;
+                                recs.push(row);
+                            }
+                        }
+                    }
+                    pending -= 1;
+                    if (pending === 0)
+                        finish();
+                });
+            }
+        }
         function cycleRepeat() {
             repeat = repeat === "off" ? "context" : (repeat === "context" ? "track" : "off");
             cmd("Repeat");
@@ -445,6 +704,7 @@ Window {
 
         function playContext(kind, id, offsetUri) {
             var ct = kind === "playlist" ? "Playlist" : (kind === "album" ? "Album" : "Artist");
+            smartOn = false;
             var c = { StartContext: { context_type: ct, id_or_name: { Id: id }, shuffle: shuffle } };
             if (offsetUri)
                 c.StartContext.offset_uri = offsetUri;
@@ -452,7 +712,9 @@ Window {
             say("Starting\u2026");
         }
         // play a list of rows starting at index; keeps the request under the engine's size limit
-        function playUris(list, index) {
+        function playUris(list, index, keepSmart) {
+            if (!keepSmart)
+                smartOn = false;
             var start = Math.max(0, index - 200);
             var end = Math.min(list.length, start + 1200);
             var uris = [];
@@ -543,6 +805,18 @@ Window {
         id: refreshLater
         interval: 900
         onTriggered: store.pollPlayback()
+    }
+    Timer {                                     // second try for Home lists that failed
+        id: retryLater
+        property var kinds: []
+        interval: 3000
+        onTriggered: { var k = kinds; kinds = []; for (var i = 0; i < k.length; i++) store.ensure(k[i], true); }
+    }
+    Timer {                                     // sleep timer
+        interval: 5000
+        repeat: true
+        running: store.sleepAt > 0
+        onTriggered: if (Date.now() >= store.sleepAt) store.sleepNow()
     }
     Timer {                                     // update check: soon after start, then every 6 h
         interval: 8000
@@ -704,6 +978,61 @@ Window {
             Text { id: toastText; anchors.centerIn: parent; text: store.toast; font.family: Theme.font; font.pixelSize: 12; color: Theme.tipText }
         }
 
+        // clipboard helper (QML has no clipboard API of its own)
+        TextEdit { id: clip; visible: false }
+
+        // "New playlist" name prompt (from a song's Add to playlist menu)
+        MouseArea {
+            anchors.fill: parent
+            visible: newPl.visible
+            z: 59
+            onClicked: newPl.visible = false
+        }
+        Rectangle {
+            id: newPl
+            property var row: null
+            function open(r) { row = r; nameField.text = ""; visible = true; nameField.forceActiveFocus(); }
+            function create() {
+                if (nameField.text.trim() === "")
+                    return;
+                store.createPlaylist(nameField.text.trim(), row);
+                visible = false;
+            }
+            visible: false
+            z: 60
+            anchors.centerIn: parent
+            width: 320
+            height: 132
+            radius: 4
+            color: Theme.menu
+            border.color: Theme.menuEdge
+            Column {
+                x: 16; y: 14
+                width: parent.width - 32
+                spacing: 10
+                Text { text: "New playlist"; font.family: Theme.font; font.pixelSize: 14; font.bold: true; color: Theme.text }
+                TextField {
+                    id: nameField
+                    width: parent.width
+                    height: 28
+                    placeholderText: "Playlist name"
+                    color: Theme.wmpText
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    selectByMouse: true
+                    background: Rectangle { color: Theme.wmpSearchInner; border.color: nameField.activeFocus ? Theme.wmpHilight : Theme.wmpHeaderLine }
+                    onAccepted: newPl.create()
+                    Keys.onEscapePressed: newPl.visible = false
+                }
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+                    CardButton { text: "Cancel"; onClicked: newPl.visible = false }
+                    CardButton { primary: true; text: "Create"; onClicked: newPl.create() }
+                }
+            }
+        }
+
         // update available / installing / failed
         Rectangle {
             id: updateCard
@@ -718,20 +1047,6 @@ Window {
             radius: 4
             color: Theme.menu
             border.color: Theme.menuEdge
-            component CardButton: Rectangle {
-                id: cb
-                property string text: ""
-                property bool primary: false
-                signal clicked
-                width: cbt.implicitWidth + 24
-                height: 26
-                radius: 3
-                color: primary ? (cbm.containsMouse ? Qt.lighter(Theme.wmpHilight, 1.15) : Theme.wmpHilight)
-                               : (cbm.containsMouse ? Theme.wmpCardHover : Theme.wmpCard)
-                border.color: primary ? Theme.wmpHilight : Theme.wmpHeaderLine
-                Text { id: cbt; anchors.centerIn: parent; text: cb.text; color: cb.primary ? Theme.wmpMain : Theme.text; font.family: Theme.font; font.pixelSize: 12 }
-                MouseArea { id: cbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cb.clicked() }
-            }
             Column {
                 id: ucol
                 x: 12

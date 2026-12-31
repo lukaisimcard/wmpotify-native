@@ -1107,6 +1107,41 @@ impl AppClient {
         Ok(())
     }
 
+    /// wmpotify-native: call any Spotify Web API endpoint with the signed-in
+    /// user's token. `path` is relative to https://api.spotify.com/v1/
+    /// (e.g. "me/following"). Returns the response body (may be empty).
+    pub async fn web_api(
+        &self,
+        method: &str,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<serde_json::Value>,
+    ) -> Result<String> {
+        let path = path.trim_start_matches('/');
+        let body = body.unwrap_or(serde_json::Value::Null);
+        // query parameters go in the URL for every method
+        let url = if query.is_empty() || method.eq_ignore_ascii_case("GET") {
+            path.to_string()
+        } else {
+            let q: Vec<String> = query
+                .iter()
+                .map(|(k, v)| format!("{}={}", urlencoding_min(k), urlencoding_min(v)))
+                .collect();
+            format!("{path}?{}", q.join("&"))
+        };
+        let res = match method.to_ascii_uppercase().as_str() {
+            "GET" => {
+                let q: Query = query.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                self.api_client.api_get(&url, &q).await
+            }
+            "POST" => self.api_client.api_post(&url, &body).await,
+            "PUT" => self.api_client.api_put(&url, &body).await,
+            "DELETE" => self.api_client.api_delete(&url, &body).await,
+            m => anyhow::bail!("unsupported method {m}"),
+        };
+        Ok(res?)
+    }
+
     /// Get recommendation (radio) tracks based on a seed
     pub async fn radio_tracks(&self, seed_uri: String) -> Result<Vec<Track>> {
         #[derive(Debug, Deserialize)]
@@ -2189,4 +2224,17 @@ mod tests {
 
         assert!(matches!(playback.item, Some(PlayableItem::Track(_))));
     }
+}
+
+/// wmpotify-native: percent-encode a query component (RFC 3986 unreserved kept).
+fn urlencoding_min(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~,:".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }

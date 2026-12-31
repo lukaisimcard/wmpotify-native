@@ -70,6 +70,20 @@ QtObject {
             tri(ctx, w * 0.78, h * 0.12, w * 0.98, h * 0.28, w * 0.78, h * 0.44);
             tri(ctx, w * 0.78, h * 0.56, w * 0.98, h * 0.72, w * 0.78, h * 0.88);
             break;
+        case "smartshuffle":            // shuffle arrows with a small four-point sparkle
+            ctx.beginPath();
+            ctx.moveTo(w * 0.08, h * 0.36); ctx.bezierCurveTo(w * 0.45, h * 0.36, w * 0.5, h * 0.78, w * 0.84, h * 0.78);
+            ctx.moveTo(w * 0.08, h * 0.78); ctx.bezierCurveTo(w * 0.45, h * 0.78, w * 0.5, h * 0.36, w * 0.84, h * 0.36);
+            ctx.stroke();
+            tri(ctx, w * 0.78, h * 0.22, w * 0.98, h * 0.36, w * 0.78, h * 0.5);
+            tri(ctx, w * 0.78, h * 0.64, w * 0.98, h * 0.78, w * 0.78, h * 0.92);
+            ctx.beginPath();
+            var sx = w * 0.3, sy = h * 0.13, r = h * 0.13, q = r * 0.28;
+            ctx.moveTo(sx, sy - r); ctx.lineTo(sx + q, sy - q); ctx.lineTo(sx + r, sy); ctx.lineTo(sx + q, sy + q);
+            ctx.lineTo(sx, sy + r); ctx.lineTo(sx - q, sy + q); ctx.lineTo(sx - r, sy); ctx.lineTo(sx - q, sy - q);
+            ctx.closePath();
+            ctx.fill();
+            break;
         case "repeat":
         case "repeat1":
             ctx.beginPath();

@@ -156,9 +156,9 @@ Item {
 
         SkinButton {
             x: 16; y: 13
-            base: store.shuffle ? "playerbar/shuffle_active" : "playerbar/shuffle"
+            base: store.shuffle || store.smartOn ? "playerbar/shuffle_active" : "playerbar/shuffle"
             hoverName: base; pressedName: base; hasDisabled: false
-            tip: store.shuffle ? "Turn shuffle off" : "Turn shuffle on"
+            tip: store.smartOn ? "Smart Shuffle is on. Click to turn shuffle off" : store.shuffle ? "Turn shuffle off" : "Turn shuffle on"
             onClicked: store.toggleShuffle()
             Image { anchors.fill: parent; visible: parent.hovered; source: Theme.img("playerbar/btn_hover.png"); z: -1 }
         }

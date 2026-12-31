@@ -126,6 +126,9 @@ pub enum Command {
     Next,
     Previous,
     Shuffle,
+    // wmpotify-native: set shuffle on or off (Shuffle only toggles, which can
+    // drift from what the app shows)
+    SetShuffle(bool),
     Repeat,
     Volume {
         percent: i8,
@@ -149,6 +152,17 @@ pub enum Request {
     SaveTrack { id: String, save: bool },
     ContainsTracks { ids: Vec<String> },
     Queue { uri: String },
+    /// wmpotify-native: any Spotify Web API call (path relative to /v1/)
+    WebApi {
+        method: String,
+        path: String,
+        #[serde(default)]
+        query: Vec<(String, String)>,
+        #[serde(default)]
+        body: Option<serde_json::Value>,
+    },
+    /// wmpotify-native: Spotify radio (recommendations) for a track/artist/... URI
+    Radio { seed_uri: String },
 }
 
 #[derive(Debug, Serialize, Deserialize)]

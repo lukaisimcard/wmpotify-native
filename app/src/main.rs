@@ -25,7 +25,7 @@ fn main() {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
             "wmpotify-native               open the player\n\
-             wmpotify-native --quit        stop the background playback engine\n\
+             wmpotify-native --quit        stop the playback engine (closing the window also does)\n\
              wmpotify-native --fetch-skin  download the WMPotify skin and exit"
         );
         return;
@@ -76,4 +76,8 @@ fn main() {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
+    // The window was closed: stop the playback engine too, so nothing keeps
+    // running (or playing) in the background.
+    drop(qml);
+    engine::stop_daemon();
 }

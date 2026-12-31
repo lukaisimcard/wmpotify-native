@@ -241,6 +241,14 @@ async fn handle_socket_request(
             client.add_item_to_queue(id.into(), None).await?;
             Ok(Vec::new())
         }
+        Request::WebApi { method, path, query, body } => {
+            let text = client.web_api(&method, &path, &query, body).await?;
+            Ok(text.into_bytes())
+        }
+        Request::Radio { seed_uri } => {
+            let tracks = client.radio_tracks(seed_uri).await?;
+            Ok(serde_json::to_vec(&tracks)?)
+        }
     }
 }
 
@@ -460,6 +468,14 @@ async fn handle_playback_request(
         }
     }
 
+    // another device is playing: set shuffle there through the Web API
+    if let Command::SetShuffle(on) = command {
+        client
+            .web_api("PUT", "me/player/shuffle", &[("state".into(), on.to_string())], None)
+            .await?;
+        return Ok(());
+    }
+
     let player_request = match command {
         Command::StartRadio(item_type, id_or_name) => {
             let sid = get_spotify_id(client, item_type, id_or_name).await?;
@@ -546,6 +562,7 @@ async fn handle_playback_request(
         Command::Next => PlayerRequest::NextTrack,
         Command::Previous => PlayerRequest::PreviousTrack,
         Command::Shuffle => PlayerRequest::Shuffle,
+        Command::SetShuffle(_) => unreachable!("handled above"),
         Command::Repeat => PlayerRequest::Repeat,
         Command::Volume { percent, is_offset } => {
             let volume = playback
@@ -1121,6 +1138,7 @@ async fn local_playback(
         Command::Next => client.with_spirc(|s| s.next())?,
         Command::Previous => client.with_spirc(|s| s.prev())?,
         Command::Shuffle => client.with_spirc(|s| s.shuffle(!shuffle_now))?,
+        Command::SetShuffle(on) => client.with_spirc(|s| s.shuffle(*on))?,
         Command::Repeat => {
             let cur = if n.repeat_track {
                 RepeatState::Track

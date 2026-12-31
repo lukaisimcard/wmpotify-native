@@ -9,6 +9,8 @@ ListView {
     property var rows: []
     property string contextKind: ""
     property string contextId: ""
+    readonly property string playlistId: contextKind === "playlist" ? contextId : ""
+    signal removed(string id)   // a song was removed from this playlist
     property bool showAlbum: true
     property Component headerContent: null
     property int selected: -1
@@ -322,6 +324,29 @@ ListView {
         property int index: -1
         MenuItem { text: "Play"; onTriggered: tv.play(ctx.index) }
         MenuItem { text: "Add to queue"; onTriggered: store.addToQueue(ctx.row) }
+        MenuItem { text: "Go to song radio"; onTriggered: store.songRadio(ctx.row) }
+        Menu {
+            id: addMenu
+            title: "Add to playlist"
+            MenuItem { text: "New playlist\u2026"; onTriggered: newPl.open(ctx.row) }
+            MenuSeparator {}
+            Instantiator {
+                model: store.myPlaylists()
+                delegate: MenuItem {
+                    required property var modelData
+                    text: modelData.name
+                    onTriggered: store.addToPlaylist(ctx.row, modelData)
+                }
+                onObjectAdded: (i, o) => addMenu.insertItem(i + 2, o)
+                onObjectRemoved: (i, o) => addMenu.removeItem(o)
+            }
+        }
+        MenuItem {
+            text: "Remove from this playlist"
+            visible: tv.playlistId !== "" && store.ownsPlaylist(tv.playlistId)
+            height: visible ? implicitHeight : 0
+            onTriggered: { var r = ctx.row; store.removeFromPlaylist(r, tv.playlistId, function () { tv.removed(r.id); }); }
+        }
         MenuItem {
             text: ctx.row && store.isLiked(ctx.row.id) ? "Remove from Liked Songs" : "Save to Liked Songs"
             onTriggered: store.setLiked(ctx.row, !store.isLiked(ctx.row.id))
@@ -329,6 +354,8 @@ ListView {
         MenuSeparator {}
         MenuItem { text: "Go to album"; enabled: ctx.row && ctx.row.albumId !== ""; onTriggered: store.go({ kind: "album", id: ctx.row.albumId, title: ctx.row.album }) }
         MenuItem { text: "Go to artist"; enabled: ctx.row && ctx.row.artistId !== ""; onTriggered: store.go({ kind: "artist", id: ctx.row.artistId, title: ctx.row.artists }) }
+        MenuSeparator {}
+        MenuItem { text: "Copy song link"; onTriggered: store.copyLink("https://open.spotify.com/track/" + ctx.row.id) }
     }
 
     footer: Item {

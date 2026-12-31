@@ -259,6 +259,16 @@ Flickable {
             }
         }
         Row_ {
+            title: "Sleep timer"
+            note: store.sleepAt > 0 ? "Music stops at " + new Date(store.sleepAt).toLocaleTimeString(Qt.locale(), "hh:mm") + "."
+                : store.sleepEndOfSong ? "Music stops after the current song." : "Pause the music after a while."
+            Choice {
+                options: [{ label: "Off", value: 0 }, { label: "15", value: 15 }, { label: "30", value: 30 }, { label: "45", value: 45 }, { label: "60 min", value: 60 }, { label: "End of song", value: -1 }]
+                current: store.sleepMinutes
+                onPicked: (v) => store.setSleep(v)
+            }
+        }
+        Row_ {
             title: "Normalize volume"
             note: "Play all songs at a similar loudness."
             Toggle { on: sp.dev.normalization; onToggled: (v) => sp.setDev("normalization", v) }

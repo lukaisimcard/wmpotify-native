@@ -91,7 +91,7 @@ Rectangle {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBarXP {}
-            Component.onCompleted: { store.ensure("albums"); store.ensure("artists"); store.ensure("top"); }
+            Component.onCompleted: { store.ensure("albums"); store.ensure("artists"); store.ensure("top"); store.loadRecent(); }
             readonly property var shortcuts: [{ kind: "liked", id: "", name: "Liked Songs", image: "", liked: true }].concat(store.playlists.slice(0, 7))
             Column {
                 id: hcol
@@ -145,6 +145,11 @@ Rectangle {
                             }
                         }
                     }
+                }
+                SectionTitle { text: "Recently played"; visible: store.recent.length > 0 }
+                CardRow {
+                    visible: store.recent.length > 0
+                    items: store.recent.slice(0, 20).map(function (t) { return { kind: "album", id: t.albumId, name: t.name, sub: t.artists, image: t.image }; })
                 }
                 SectionTitle { text: "Your playlists"; action: "Show all"; visible: store.playlists.length > 0; onActionClicked: store.go({ kind: "playlists", title: "Playlists" }) }
                 CardRow { items: store.playlists; visible: store.playlists.length > 0 }
@@ -248,6 +253,7 @@ Rectangle {
             readonly property string kind: store.page.kind
             contextKind: kind
             contextId: store.page.id || ""
+            onRemoved: (id) => { all = all.filter(function (r) { return r.id !== id; }); }
             showAlbum: kind !== "album" && width > 620
             emptyText: meta === null ? "Loading\u2026" : (q !== "" ? "No matches." : "This list is empty.")
             rows: q === "" ? all : all.filter(function (r) { var s = (r.name + " " + r.artists + " " + r.album).toLowerCase(); return s.indexOf(q.toLowerCase()) >= 0; })
@@ -295,6 +301,10 @@ Rectangle {
                     image: lt.meta ? lt.meta.image : ""
                     liked: lt.kind === "liked"
                     onPlay: (lt.kind === "playlist" || lt.kind === "album") ? store.playContext(lt.kind, store.page.id, "") : store.playUris(lt.all, 0)
+                    canSmartShuffle: lt.all.length > 0
+                    onSmartShuffle: store.smartShuffle(lt.all)
+                    saveKind: lt.kind === "album" || (lt.kind === "playlist" && !store.ownsPlaylist(store.page.id || "")) ? lt.kind : ""
+                    saveId: store.page.id || ""
                     onShufflePlay: {
                         if (!store.shuffle) store.toggleShuffle();
                         if (lt.kind === "playlist" || lt.kind === "album") store.playContext(lt.kind, store.page.id, "");
@@ -342,6 +352,8 @@ Rectangle {
                     image: af.image
                     round: true
                     showSearch: false
+                    saveKind: "artist"
+                    saveId: store.page.id || ""
                     onPlay: store.playContext("artist", store.page.id, "")
                     onShufflePlay: { if (!store.shuffle) store.toggleShuffle(); store.playContext("artist", store.page.id, ""); }
                 }

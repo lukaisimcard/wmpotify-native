@@ -79,6 +79,11 @@ Web API requests.
 - **Settings** for the app and for Spotify playback (audio quality, normalization,
   autoplay, disk cache, Spotify Connect name)
 - **Spotify Connect**: switch playback between this computer, your phone and other devices
+- **Shuffle and Smart Shuffle**: Smart Shuffle mixes a recommended song in after every three of yours
+- **Your library**: save albums, follow artists and playlists, add songs to your playlists or a new one,
+  remove songs from your own playlists, song radio, recently played on Home
+- **Sleep timer**: stop after 15 to 60 minutes or at the end of the song
+- **Closes cleanly**: closing the window stops playback and the engine; nothing stays in the background
 - **Updates itself**: checks GitHub for new versions and installs them after a checksum check
 - Opens straight to Home, with no splash screen
 
@@ -186,12 +191,12 @@ wmpotify-native --fetch-skin
 | `Space` | Play / pause |
 | `Ctrl` + scroll | Row size in song lists |
 | Double-click a song | Play it |
-| Right-click a song | Queue, like, go to album / artist |
+| Right-click a song | Queue, like, song radio, add to playlist, go to album / artist, copy link |
 | Click a lyric line | Jump to it |
 
 ```text
 wmpotify-native               open the player
-wmpotify-native --quit        stop the background playback engine
+wmpotify-native --quit        stop the playback engine (closing the window also does)
 wmpotify-native --fetch-skin  download the WMPotify skin and exit
 ```
 

@@ -16,6 +16,18 @@ Item {
     property bool showSearch: true
     signal play
     signal shufflePlay
+    signal smartShuffle
+    property bool canSmartShuffle: false
+    // Save to library / follow: "album", "artist", "playlist" or "" (none)
+    property string saveKind: ""
+    property string saveId: ""
+    property bool saved: false
+    function checkSaved() {
+        if (saveKind !== "" && saveId !== "")
+            store.isSaved(saveKind, saveId, function (s) { if (typeof ph !== "undefined") ph.saved = s; });
+    }
+    onSaveIdChanged: checkSaved()
+    Component.onCompleted: checkSaved()
     signal filter(string q)
     width: parent ? parent.width : 600
     height: 330
@@ -127,6 +139,44 @@ Item {
         onPaint: Glyphs.paint(getContext("2d"), "shuffle", width, height, h ? Theme.wmpHilight : Theme.wmpSub)
         MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; onClicked: ph.shufflePlay() }
         ToolTipLite { text: "Shuffle play"; shown: sma.containsMouse }
+    }
+    Canvas {
+        visible: ph.canSmartShuffle
+        x: 137; y: 274
+        width: 30; height: 30
+        property bool h: ssa.containsMouse
+        onHChanged: requestPaint()
+        onPaint: Glyphs.paint(getContext("2d"), "smartshuffle", width, height, h || store.smartOn ? Theme.wmpHilight : Theme.wmpSub)
+        Connections { target: store; function onSmartOnChanged() { parent.requestPaint(); } }
+        MouseArea { id: ssa; anchors.fill: parent; hoverEnabled: true; onClicked: ph.smartShuffle() }
+        ToolTipLite { text: "Smart Shuffle: shuffle with recommended songs mixed in"; shown: ssa.containsMouse }
+    }
+    Rectangle {                         // Save / Follow
+        visible: ph.saveKind !== "" && ph.saveId !== ""
+        x: ph.canSmartShuffle ? 182 : 142
+        y: 277
+        width: saveText.implicitWidth + 26
+        height: 26
+        radius: 13
+        color: svm.containsMouse ? Theme.wmpCardHover : "transparent"
+        border.color: ph.saved ? Theme.wmpHilight : Theme.wmpSub2
+        Text {
+            id: saveText
+            anchors.centerIn: parent
+            text: ph.saveKind === "album" ? (ph.saved ? "Saved" : "Save to library")
+                                          : (ph.saved ? "Following" : "Follow")
+            color: ph.saved ? Theme.wmpHilight : Theme.wmpText
+            font.family: Theme.font
+            font.pixelSize: 12
+            font.bold: ph.saved
+        }
+        MouseArea {
+            id: svm
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: store.setSaved(ph.saveKind, ph.saveId, ph.title, !ph.saved, function (s) { ph.saved = s; })
+        }
     }
     WmpSearch {
         visible: ph.showSearch
