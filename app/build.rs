@@ -4,6 +4,7 @@ const QML: &[&str] = &[
     "qml/Main.qml",
     "qml/Theme.qml",
     "qml/Glyphs.qml",
+    "qml/AppIcon.qml",
     "qml/Art.qml",
     "qml/Card.qml",
     "qml/GlassChrome.qml",

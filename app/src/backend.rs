@@ -46,6 +46,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "stopEngine"]
         fn stop_engine(self: Pin<&mut Backend>);
+
+        /// Turn the Discord "Listening to" status on or off (the engine reads it).
+        #[qinvokable]
+        #[cxx_name = "setDiscord"]
+        fn set_discord(self: Pin<&mut Backend>, on: bool);
     }
 
     impl cxx_qt::Threading for Backend {}
@@ -216,5 +221,14 @@ impl qobject::Backend {
 
     fn stop_engine(self: Pin<&mut Self>) {
         engine::stop_daemon();
+    }
+
+    fn set_discord(self: Pin<&mut Self>, on: bool) {
+        let flag = engine::config_dir().join("discord-off");
+        if on {
+            let _ = std::fs::remove_file(flag);
+        } else {
+            let _ = std::fs::write(flag, b"");
+        }
     }
 }

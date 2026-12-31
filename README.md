@@ -73,15 +73,37 @@ Web API requests.
 - **Mini player** that changes layout with its shape: a strip, a square card with big
   cover art, or a compact bar
 - **Media keys and desktop widgets** through MPRIS, with instant updates
+- **Discord status**: "Listening to" with cover art, title, artist and a progress bar
+  (turn it off under *Options → Show on Discord*)
 - Opens straight to Home, with no splash screen
+
+## Sign in and Discord
+
+<p align="center">
+  <img src="docs/screenshots/sign-in.png" width="70%" alt="Sign-in screen">
+</p>
+
+On first start you sign in once with your Spotify Premium account. Your browser opens
+Spotify's own sign-in page, so your password never reaches wmpotify-native.
+
+While a song plays, your Discord profile shows **Listening to wmpotify** with the cover
+art, title, artist and a live progress bar. It clears when you pause, needs no setup
+(just have the Discord app open), and can be turned off under *Options → Show on
+Discord*. Discord's desktop, Flatpak, Snap and Vesktop installs are supported.
+
+<p align="center">
+  <img src="docs/screenshots/discord.png" width="420" alt="Discord status: Listening to wmpotify">
+</p>
 
 ## Requirements
 
 - Linux, x86_64. Made for **KDE Plasma 6** (glass blur uses KWin); other desktops work
   without the blur.
+- The prebuilt release needs glibc 2.39 or newer (Arch / CachyOS, Fedora 40+,
+  Ubuntu 24.04+). On older systems, build from source.
 - **Spotify Premium** (needed for streaming through librespot)
-- Qt 6 (base, declarative, svg), KDE Frameworks 6 KWindowSystem, PulseAudio or PipeWire,
-  `curl` and `tar`
+- Qt 6 (base, declarative, svg), KDE Frameworks 6 KWindowSystem, OpenSSL 3,
+  PulseAudio or PipeWire, `curl` and `tar`
 - Optional: the *Segoe UI* font for the most authentic look
 
 On Arch / CachyOS:

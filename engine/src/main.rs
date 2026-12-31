@@ -3,6 +3,8 @@ mod cli;
 mod client;
 mod command;
 mod config;
+#[cfg(all(feature = "streaming", unix))]
+mod discord;
 mod event;
 mod key;
 mod log_layer;
@@ -318,6 +320,16 @@ fn main() -> Result<()> {
             }
 
             let state = std::sync::Arc::new(state::State::new(is_daemon, log_buffer));
+
+            // wmpotify-native: Discord Rich Presence. Started after daemonizing:
+            // threads started before the fork do not survive it.
+            #[cfg(all(feature = "streaming", unix))]
+            {
+                let folder = config_folder.clone();
+                let _ = std::thread::Builder::new()
+                    .name("discord".to_string())
+                    .spawn(move || discord::run(folder));
+            }
             start_app(&state)
         }
         Some((cmd, args)) => cli::handle_cli_subcommand(cmd, args),

@@ -29,6 +29,7 @@ Window {
         property string paneTab: "play"     // list pane: "play" or "lyrics"
         property string lastPage: "home"
         property bool keepPlaying: false    // keep music going after the window closes
+        property bool discord: true         // Discord "Listening to" status
         property string themeMode: "system" // system, light, dark
         property real rowScale: 1.0         // song lists: size of rows and text
         property int rowGap: 0              // song lists: extra space between rows (px)
@@ -485,6 +486,7 @@ Window {
     }
 
     Component.onCompleted: {
+        backend.setDiscord(ui.discord);
         var args = Qt.application.arguments;
         var tabArg = -1;
         for (var a = 0; a < args.length; a++) {
@@ -641,6 +643,7 @@ Window {
                 MenuItemLite { text: (ui.listPane ? "\u2713 " : "    ") + "Show list pane"; onClicked: { ui.listPane = !ui.listPane; optionsMenu.visible = false; } }
                 MenuItemLite { text: "    Switch to mini player"; onClicked: { ui.mini = true; optionsMenu.visible = false; } }
                 MenuItemLite { text: (ui.keepPlaying ? "\u2713 " : "    ") + "Keep playing after closing"; onClicked: { ui.keepPlaying = !ui.keepPlaying; optionsMenu.visible = false; } }
+                MenuItemLite { text: (ui.discord ? "\u2713 " : "    ") + "Show on Discord"; onClicked: { ui.discord = !ui.discord; backend.setDiscord(ui.discord); optionsMenu.visible = false; } }
                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
                 MenuItemLite { text: "    Refresh library"; onClicked: { store.albums = []; store.artists = []; store.top = []; store.loadLibrary(); store.ensure(store.page.kind); optionsMenu.visible = false; } }
                 MenuItemLite { text: "    Restart player engine"; onClicked: { backend.restartEngine(); optionsMenu.visible = false; } }
