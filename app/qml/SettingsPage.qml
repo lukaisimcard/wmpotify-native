@@ -179,6 +179,44 @@ Flickable {
         }
     }
 
+    // one color: a row of swatches plus a hex box (#rrggbb)
+    component ColorPick: Row {
+        id: cp
+        property var swatches: []
+        property string value: ""
+        signal picked(string v)
+        spacing: 4
+        Repeater {
+            model: cp.swatches
+            Rectangle {
+                required property string modelData
+                width: 22; height: 22
+                color: modelData
+                border.width: modelData.toLowerCase() === cp.value.toLowerCase() ? 2 : 1
+                border.color: modelData.toLowerCase() === cp.value.toLowerCase() ? Theme.wmpText : Theme.wmpHeaderLine
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cp.picked(modelData) }
+            }
+        }
+        TextField {
+            id: hex
+            width: 80; height: 22
+            topPadding: 0; bottomPadding: 0; leftPadding: 6; rightPadding: 4
+            verticalAlignment: TextInput.AlignVCenter
+            text: cp.value
+            color: Theme.wmpText
+            font.family: Theme.font
+            font.pixelSize: 12
+            selectByMouse: true
+            validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
+            background: Rectangle { color: Theme.wmpSearchInner; border.color: hex.activeFocus ? Theme.wmpHilight : Theme.wmpHeaderLine }
+            onEditingFinished: {
+                var t = text.charAt(0) === "#" ? text : "#" + text;
+                if (/^#[0-9a-fA-F]{6}$/.test(t))
+                    cp.picked(t.toLowerCase());
+            }
+        }
+    }
+
     component LinkButton: Rectangle {
         id: lb
         property string text: ""
@@ -223,6 +261,80 @@ Flickable {
                 onPicked: (v) => ui.themeMode = v
             }
         }
+        Section { text: "Colors" }
+        Row_ {
+            title: "Custom colors"
+            note: "Use your own accent, background and window frame colors."
+            Toggle { on: ui.customColors; onToggled: (v) => ui.customColors = v }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Presets"
+            Choice {
+                readonly property var presets: ({
+                    aero: ["#3d8ee8", "#1d2733", "#10345e", 0.55],
+                    midnight: ["#6ca0ff", "#12151c", "#0a0f1a", 0.9],
+                    graphite: ["#d0d0d0", "#222222", "#151515", 0.9],
+                    green: ["#1ed760", "#181818", "#0d1f14", 0.9],
+                    purple: ["#b07cff", "#1c1726", "#2a1846", 0.85],
+                    rose: ["#ff6f91", "#241a1e", "#3d1626", 0.85],
+                    sky: ["#2871e9", "#eef3fa", "#a8c8ea", 0.7]
+                })
+                options: [{ label: "Aero", value: "aero" }, { label: "Midnight", value: "midnight" }, { label: "Graphite", value: "graphite" },
+                          { label: "Green", value: "green" }, { label: "Purple", value: "purple" }, { label: "Rose", value: "rose" }, { label: "Sky", value: "sky" }]
+                current: ""
+                onPicked: (v) => {
+                    var p = presets[v];
+                    ui.accent = p[0]; ui.background = p[1]; ui.frame = p[2]; ui.frameOpacity = p[3];
+                }
+            }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Accent"
+            note: "Highlights, selection, progress and links."
+            ColorPick {
+                swatches: ["#2871e9", "#3d8ee8", "#00a2ff", "#1ed760", "#ffb020", "#ff6f3d", "#ff3b5c", "#ff6f91", "#b07cff", "#d0d0d0"]
+                value: ui.accent
+                onPicked: (v) => ui.accent = v
+            }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Background"
+            note: "Pages, lists and menus. Text switches to black or white to stay readable."
+            ColorPick {
+                swatches: ["#ffffff", "#eef3fa", "#d9d9d9", "#2a2a2a", "#222222", "#181818", "#000000", "#1d2733", "#12151c", "#1c1726"]
+                value: ui.background
+                onPicked: (v) => ui.background = v
+            }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Window frame"
+            note: "The top bar and the player bar."
+            ColorPick {
+                swatches: ["#000000", "#151515", "#0a0f1a", "#0c1a2b", "#10345e", "#0d1f14", "#2a1846", "#3d1626", "#a8c8ea", "#ffffff"]
+                value: ui.frame
+                onPicked: (v) => ui.frame = v
+            }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Frame opacity"
+            note: "Lower shows the glass behind the frame. Use a high value if your system shows no glass."
+            Slim { from: 0; to: 1; stepSize: 0.05; value: ui.frameOpacity; onMoved: ui.frameOpacity = value }
+        }
+        Row_ {
+            visible: ui.customColors
+            title: "Reset colors"
+            LinkButton {
+                text: "Reset"
+                onClicked: { ui.accent = "#2871e9"; ui.background = "#242424"; ui.frame = "#0c1a2b"; ui.frameOpacity = 0.6; }
+            }
+        }
+
+        Section { text: "Layout" }
         Row_ {
             title: "Song list size"
             note: "Row and text size in playlists and albums. Ctrl + scroll also works."
@@ -241,11 +353,6 @@ Flickable {
             title: "Show on Discord"
             note: "Show the song you're listening to on your Discord profile."
             Toggle { on: ui.discord; onToggled: (v) => { ui.discord = v; backend.setDiscord(v); } }
-        }
-        Row_ {
-            title: "Keep playing after closing"
-            note: "Music keeps going when the window is closed. Stop it from the media controls or by opening wmpotify again."
-            Toggle { on: ui.keepPlaying; onToggled: (v) => ui.keepPlaying = v }
         }
 
         Section { text: "Spotify" }

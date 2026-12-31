@@ -29,13 +29,23 @@ Window {
         property int tab: 1                 // 0 now playing, 1 library
         property string paneTab: "play"     // list pane: "play" or "lyrics"
         property string lastPage: "home"
-        property bool keepPlaying: false    // keep music going after the window closes
         property bool discord: true         // Discord "Listening to" status
         property bool autoUpdate: true      // check GitHub for new versions
         property string themeMode: "system" // system, light, dark
         property real rowScale: 1.0         // song lists: size of rows and text
         property int rowGap: 0              // song lists: extra space between rows (px)
+        // custom colors (Settings > Colors)
+        property bool customColors: false
+        property string accent: "#2871e9"
+        property string background: "#242424"
+        property string frame: "#0c1a2b"
+        property real frameOpacity: 0.6
     }
+    Binding { target: Theme; property: "custom"; value: ui.customColors }
+    Binding { target: Theme; property: "accent"; value: ui.accent }
+    Binding { target: Theme; property: "background"; value: ui.background }
+    Binding { target: Theme; property: "frame"; value: ui.frame }
+    Binding { target: Theme; property: "frameOpacity"; value: ui.frameOpacity }
 
     property string themeOverride: ""
     property string userOverride: ""          // --user=NAME (screenshots)
@@ -54,10 +64,7 @@ Window {
 
     Connections {
         target: Qt.application
-        function onAboutToQuit() {
-            if (!ui.keepPlaying)
-                backend.stopEngine();
-        }
+        function onAboutToQuit() { backend.stopEngine(); }    // closing stops everything
     }
 
     Backend {
@@ -1260,7 +1267,6 @@ Window {
                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
                 MenuItemLite { mark: ui.listPane ? "check" : ""; text: "Show list pane"; onClicked: { ui.listPane = !ui.listPane; optionsMenu.visible = false; } }
                 MenuItemLite { text: "Switch to mini player"; onClicked: { ui.mini = true; optionsMenu.visible = false; } }
-                MenuItemLite { mark: ui.keepPlaying ? "check" : ""; text: "Keep playing after closing"; onClicked: { ui.keepPlaying = !ui.keepPlaying; optionsMenu.visible = false; } }
                 MenuItemLite { mark: ui.discord ? "check" : ""; text: "Show on Discord"; onClicked: { ui.discord = !ui.discord; backend.setDiscord(ui.discord); optionsMenu.visible = false; } }
                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
                 MenuItemLite { text: "Refresh library"; onClicked: { store.albums = []; store.artists = []; store.top = []; store.loadLibrary(); store.ensure(store.page.kind); optionsMenu.visible = false; } }

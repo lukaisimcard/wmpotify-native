@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 // WMPotify / WMP11 top bar: black glass strip, back/forward orb pair,
 // bitmap tabs with the WMP11 separator, and the user button on the right.
@@ -6,6 +7,11 @@ Item {
     id: top
     height: 36
     signal searchRequested
+    // custom colors: the whole bar (strip, orbs, tabs, buttons) is recolored
+    // as one piece with the frame color, so every part keeps the same hue and
+    // shading. Drawn once and cached; off (no cost) without custom colors.
+    layer.enabled: Theme.custom
+    layer.effect: MultiEffect { colorization: 0.8; colorizationColor: Theme.frameHue }
 
     Image {
         anchors.fill: parent

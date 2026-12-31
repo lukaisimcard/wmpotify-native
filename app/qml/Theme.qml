@@ -10,6 +10,31 @@ QtObject {
 
     function pick(l, d) { return dark ? d : l; }
 
+    // ---- custom colors (Settings > Colors) ----------------------------
+    // Off by default. When on, the accent, background and window-frame
+    // colors below replace the matching groups of the built-in palette;
+    // text turns black or white to stay readable on the background.
+    property bool custom: false
+    property color accent: "#2871e9"
+    property color background: "#242424"
+    property color frame: "#0c1a2b"
+    property real frameOpacity: 0.6       // 0 = clear glass, 1 = solid frame
+    function lum(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; }
+    function cc(def, v) { return custom ? v : def; }
+    readonly property bool bgLight: lum(background) > 0.5
+    readonly property bool frameLight: lum(frame) * frameOpacity + 0.15 * (1 - frameOpacity) > 0.5
+    readonly property color cText: bgLight ? "#000000" : "#ececec"
+    readonly property color cSub: bgLight ? "#454c53" : "#a8a8a8"
+    readonly property color cSub2: bgLight ? "#6f7378" : "#8a8a8a"
+    readonly property color cCard: bgLight ? Qt.darker(background, 1.06) : Qt.lighter(background, 1.25)
+    readonly property color cCardHover: bgLight ? Qt.darker(background, 1.12) : Qt.lighter(background, 1.45)
+    readonly property color cPane: Qt.darker(background, 1.12)
+    // the frame's hue at a mid lightness: used to recolor the skin bitmaps so
+    // they match the frame tint (colorization keeps each pixel's shading)
+    readonly property color frameHue: Qt.hsla(frame.hslHue < 0 ? 0 : frame.hslHue,
+                                              frame.hslHue < 0 ? 0 : Math.max(frame.hslSaturation, 0.45), 0.62, 1)
+    readonly property color cSel: Qt.rgba(accent.r, accent.g, accent.b, 0.35)
+
     // ---- Aero glass (top of the window, blurred by KWin) ----------------------
     readonly property color glassTint0: pick(Qt.rgba(0.66, 0.80, 0.94, 0.38), Qt.rgba(0.10, 0.14, 0.19, 0.55))
     readonly property color glassTint1: pick(Qt.rgba(0.50, 0.68, 0.88, 0.30), Qt.rgba(0.03, 0.05, 0.08, 0.62))
@@ -39,7 +64,7 @@ QtObject {
     readonly property color chromeHi: pick(Qt.rgba(1, 1, 1, 0.75), Qt.rgba(1, 1, 1, 0.16))
     readonly property color chromeText: pick("#0c1c2e", "#f4f4f4")
     readonly property color chromeDim: pick("#3d5470", "#a8a8a8")
-    readonly property color chromeAccent: pick("#1a5ea8", "#c4c4c4")
+    readonly property color chromeAccent: cc(pick("#1a5ea8", "#c4c4c4"), accent)
 
     // transport capsule
     readonly property color cap0: pick(Qt.rgba(1, 1, 1, 0.55), Qt.rgba(0.32, 0.35, 0.40, 0.55))
@@ -52,7 +77,7 @@ QtObject {
     readonly property color capHover1: pick(Qt.rgba(0.55, 0.78, 1, 0.5), Qt.rgba(0.10, 0.40, 0.75, 0.25))
     readonly property color capGlyph: pick("#2a5a92", "#e0e0e0")
     readonly property color capGlyphHot: pick("#0f3f78", "#ffffff")
-    readonly property color capGlyphOn: pick("#0a74da", "#acacac")
+    readonly property color capGlyphOn: cc(pick("#0a74da", "#acacac"), accent)
     readonly property color capGlyphOff: pick("#9aa9b8", "#555555")
     readonly property color pill0: pick("#ffffff", "#616161")
     readonly property color pill1: pick("#e4edf7", "#262626")
@@ -69,7 +94,7 @@ QtObject {
     readonly property color btnGlyph: pick("#d7dee5", "#dddddd")
     readonly property color btnGlyphHot: pick("#ffffff", "#ffffff")
 
-    readonly property color glow: pick("#5cc4ff", "#acacac")
+    readonly property color glow: cc(pick("#5cc4ff", "#acacac"), accent)
     readonly property color glowDeep: pick("#1d77c9", "#656565")
     readonly property color glowSoft: pick("#a9e0ff", "#d3d3d3")
 
@@ -85,7 +110,7 @@ QtObject {
     readonly property color groove: pick("#0b0d0f", "#0d0d0d")
     readonly property color grooveEdge: pick("#3d4650", "#444444")
     readonly property color fill0: pick("#b6e8ff", "#dcdcdc")
-    readonly property color fill1: pick("#1c7fd6", "#6b6b6b")
+    readonly property color fill1: cc(pick("#1c7fd6", "#6b6b6b"), accent)
 
     // tabs on the glass (Play / Lyrics)
     readonly property color tabOn0: pick(Qt.rgba(1, 1, 1, 0.85), Qt.rgba(1, 1, 1, 0.22))
@@ -95,41 +120,41 @@ QtObject {
     readonly property color tabHover1: pick(Qt.rgba(1, 1, 1, 0.20), Qt.rgba(1, 1, 1, 0.05))
 
     // ---- library (content) area ----------------------------------------------
-    readonly property color content: pick("#EEF3FA", "#222222")
-    readonly property color rowAlt: pick("#EEF3FA", "#222222")
-    readonly property color rowHover: pick("#e5f3fb", "#303030")
-    readonly property color selTop: pick("#dcebfc", "#3d3d3d")
-    readonly property color selLow: pick("#c1dcfc", "#343434")
-    readonly property color selBorder: pick("#7da2ce", "#666666")
-    readonly property color hoverTop: pick("#f8fbfe", "#333333")
-    readonly property color hoverLow: pick("#e8f2fd", "#2c2c2c")
+    readonly property color content: cc(pick("#EEF3FA", "#222222"), background)
+    readonly property color rowAlt: cc(pick("#EEF3FA", "#222222"), background)
+    readonly property color rowHover: cc(pick("#e5f3fb", "#303030"), cCard)
+    readonly property color selTop: cc(pick("#dcebfc", "#3d3d3d"), cSel)
+    readonly property color selLow: cc(pick("#c1dcfc", "#343434"), cSel)
+    readonly property color selBorder: cc(pick("#7da2ce", "#666666"), accent)
+    readonly property color hoverTop: cc(pick("#f8fbfe", "#333333"), cCard)
+    readonly property color hoverLow: cc(pick("#e8f2fd", "#2c2c2c"), cCard)
     readonly property color hoverBorder: pick("#cde9f8", "#454545")
-    readonly property color text: pick("#000000", "#e4e4e4")
-    readonly property color textDim: pick("#434E54", "#a4a4a4")
-    readonly property color textFaint: pick("#77797d", "#848484")
-    readonly property color link: pick("#2871e9", "#949494")
-    readonly property color header: pick("#003399", "#cdcdcd")
-    readonly property color playingText: pick("#2871e9", "#949494")
+    readonly property color text: cc(pick("#000000", "#e4e4e4"), cText)
+    readonly property color textDim: cc(pick("#434E54", "#a4a4a4"), cSub)
+    readonly property color textFaint: cc(pick("#77797d", "#848484"), cSub2)
+    readonly property color link: cc(pick("#2871e9", "#949494"), accent)
+    readonly property color header: cc(pick("#003399", "#cdcdcd"), accent)
+    readonly property color playingText: cc(pick("#2871e9", "#949494"), accent)
     readonly property color heart: pick("#d9365a", "#909090")
     readonly property color divider: pick("#a6b9dd", "#424242")
 
-    readonly property color paneTop: pick("#f5faff", "#202020")
-    readonly property color paneLow: pick("#ddeaf6", "#161616")
+    readonly property color paneTop: cc(pick("#f5faff", "#202020"), background)
+    readonly property color paneLow: cc(pick("#ddeaf6", "#161616"), cPane)
     readonly property color paneBorder: pick("#a9b7c9", "#111111")
-    readonly property color paneGlyph: pick("#2f6ea8", "#b5b5b5")
+    readonly property color paneGlyph: cc(pick("#2f6ea8", "#b5b5b5"), cSub)
 
-    readonly property color addr0: pick("#fdfeff", "#303030")
-    readonly property color addr1: pick("#d6e6f4", "#1b1b1b")
+    readonly property color addr0: cc(pick("#fdfeff", "#303030"), cCard)
+    readonly property color addr1: cc(pick("#d6e6f4", "#1b1b1b"), cPane)
     readonly property color addrEdge: pick("#9fb7cc", "#060606")
 
-    readonly property color colHead0: pick("#ffffff", "#333333")
-    readonly property color colHead1: pick("#f1f6fa", "#282828")
-    readonly property color colHead2: pick("#e0e9f1", "#212121")
+    readonly property color colHead0: cc(pick("#ffffff", "#333333"), cCard)
+    readonly property color colHead1: cc(pick("#f1f6fa", "#282828"), cCard)
+    readonly property color colHead2: cc(pick("#e0e9f1", "#212121"), cPane)
     readonly property color colHeadEdge: pick("#bfcdda", "#3e3e3e")
-    readonly property color colHeadText: pick("#41607e", "#b9b9b9")
+    readonly property color colHeadText: cc(pick("#41607e", "#b9b9b9"), cSub)
 
-    readonly property color hero0: pick("#ffffff", "#242424")
-    readonly property color hero1: pick("#e6f2fb", "#151515")
+    readonly property color hero0: cc(pick("#ffffff", "#242424"), background)
+    readonly property color hero1: cc(pick("#e6f2fb", "#151515"), cPane)
 
     // light-area push buttons
     readonly property color push0: pick("#f2f2f2", "#444444")
@@ -137,21 +162,21 @@ QtObject {
     readonly property color push2: pick("#dddddd", "#242424")
     readonly property color push3: pick("#cfcfcf", "#2f2f2f")
     readonly property color pushEdge: pick("#707070", "#0c0c0c")
-    readonly property color pushText: pick("#1b1b1b", "#eaeaea")
+    readonly property color pushText: cc(pick("#1b1b1b", "#eaeaea"), cText)
 
     // fields, menus, tooltips
     readonly property color field: pick("#ffffff", "#101010")
     readonly property color fieldEdge: pick("#8ea6bd", "#484848")
-    readonly property color fieldFocus: pick("#3d7bad", "#909090")
-    readonly property color menu: pick("#f7f9fb", "#212121")
+    readonly property color fieldFocus: cc(pick("#3d7bad", "#909090"), accent)
+    readonly property color menu: cc(pick("#f7f9fb", "#212121"), background)
     readonly property color menuEdge: pick("#97a5b3", "#494949")
-    readonly property color menuHot0: pick("#f2f9fd", "#3d3d3d")
-    readonly property color menuHot1: pick("#cfe8f7", "#343434")
+    readonly property color menuHot0: cc(pick("#f2f9fd", "#3d3d3d"), cCardHover)
+    readonly property color menuHot1: cc(pick("#cfe8f7", "#343434"), cCardHover)
     readonly property color menuHotEdge: pick("#a8d8eb", "#777777")
-    readonly property color tip0: pick("#ffffff", "#363636")
-    readonly property color tip1: pick("#e4ecf5", "#212121")
+    readonly property color tip0: cc(pick("#ffffff", "#363636"), cCard)
+    readonly property color tip1: cc(pick("#e4ecf5", "#212121"), cPane)
     readonly property color tipEdge: pick("#767676", "#656565")
-    readonly property color tipText: pick("#3b3b3b", "#e6e6e6")
+    readonly property color tipText: cc(pick("#3b3b3b", "#e6e6e6"), cText)
 
     // scroll bars
     readonly property color sbTrack: pick("#f0f3f6", "#181818")
@@ -163,7 +188,7 @@ QtObject {
     readonly property color sbHot0: pick("#e3f4fc", "#5d5d5d")
     readonly property color sbHot1: pick("#bfe4f8", "#4d4d4d")
     readonly property color sbHot2: pick("#9dd5f3", "#3f3f3f")
-    readonly property color sbHotEdge: pick("#3c7fb1", "#9b9b9b")
+    readonly property color sbHotEdge: cc(pick("#3c7fb1", "#9b9b9b"), accent)
 
     // art placeholder
     readonly property color art0: pick("#eef5fb", "#363636")
@@ -183,36 +208,36 @@ QtObject {
     readonly property color barPeak: pick("#e9f8ff", "#f4f4f4")
 
     // lyrics (in the list pane they follow the content colours)
-    readonly property color lyricNow: pick("#0b4f94", "#ffffff")
+    readonly property color lyricNow: cc(pick("#0b4f94", "#ffffff"), accent)
     readonly property color lyricNowGlow: pick(Qt.rgba(0.6, 0.82, 1, 0.9), "#656565")
     readonly property color lyricNext: pick("#36506a", "#b2b2b2")
     readonly property color lyricPast: pick("#9aabbb", "#6d6d6d")
 
 
     // ---- WMPotify (Aero) values ----------------------------------------------
-    readonly property color wmpWindow: pick("#EEF3FA", "#1c1c1c")
-    readonly property color wmpMain: pick("#EEF3FA", "#242424")
-    readonly property color wmpText: pick("#000000", "#e4e4e4")
-    readonly property color wmpSub: pick("#434E54", "#a2a2a2")
-    readonly property color wmpSub2: pick("#77797d", "#8a8a8a")
-    readonly property color wmpHilight: pick("#2871e9", "#f2f2f2")
-    readonly property color wmpHeader: pick("#003399", "#e6e6e6")
+    readonly property color wmpWindow: cc(pick("#EEF3FA", "#1c1c1c"), background)
+    readonly property color wmpMain: cc(pick("#EEF3FA", "#242424"), background)
+    readonly property color wmpText: cc(pick("#000000", "#e4e4e4"), cText)
+    readonly property color wmpSub: cc(pick("#434E54", "#a2a2a2"), cSub)
+    readonly property color wmpSub2: cc(pick("#77797d", "#8a8a8a"), cSub2)
+    readonly property color wmpHilight: cc(pick("#2871e9", "#f2f2f2"), accent)
+    readonly property color wmpHeader: cc(pick("#003399", "#e6e6e6"), cText)
     readonly property color wmpHeaderLine: pick("#a6b9dd", "#3a3a3a")
     readonly property color wmpSepShadow: pick("#a9b7c9", "#111111")
     readonly property color wmpSepLight: pick("#f2f7fc", "#424242")
     readonly property color wmpQueueHover: pick("#d7dbe1", "#4b4b4b")
-    readonly property color wmpSearchOuter: pick("#f4f7fc", "#222222")
+    readonly property color wmpSearchOuter: cc(pick("#f4f7fc", "#222222"), background)
     readonly property color wmpSearchInner: pick("#ffffff", "#121212")
     readonly property color wmpSearchTop: pick("#5e5f61", "#3d3d3d")
     readonly property color wmpSearchLow: pick("#c0c3c6", "#4d4d4d")
     readonly property color wmpSearchFace: pick("#f6f9fc", "#121212")
-    readonly property color wmpCard: pick("#e3e9f2", "#2a2a2a")
-    readonly property color wmpCardHover: pick("#d6e2f1", "#353535")
+    readonly property color wmpCard: cc(pick("#e3e9f2", "#2a2a2a"), cCard)
+    readonly property color wmpCardHover: cc(pick("#d6e2f1", "#353535"), cCardHover)
     readonly property color wmpFrameLine: Qt.rgba(0, 0, 0, 0.55)
     // Aero glass under the player bar (KWin blurs behind it)
-    readonly property color glassTint: pick(Qt.rgba(0.40, 0.58, 0.74, 0.22), Qt.rgba(0.04, 0.04, 0.04, 0.50))
-    readonly property color glassTextC: pick("#000000", "#ffffff")
-    readonly property color glassGlowC: pick("#ffffff", "#000000")
+    readonly property color glassTint: cc(pick(Qt.rgba(0.40, 0.58, 0.74, 0.22), Qt.rgba(0.04, 0.04, 0.04, 0.50)), Qt.rgba(frame.r, frame.g, frame.b, frameOpacity))
+    readonly property color glassTextC: cc(pick("#000000", "#ffffff"), (frameLight ? "#000000" : "#ffffff"))
+    readonly property color glassGlowC: cc(pick("#ffffff", "#000000"), (frameLight ? "#ffffff" : "#000000"))
     // skin folders are set by the app at start (downloaded WMPotify skin)
     readonly property string skin: dark ? skinRootMono : skinRoot
     function img(p) { return skin + p; }

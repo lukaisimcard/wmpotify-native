@@ -196,12 +196,17 @@ Window {
         height: 51
         readonly property int cx: width / 2                  // orb centre: middle of the capsule
         readonly property string bg: Theme.img("playerbar/bg_small.png")
-        Image { x: 0; width: 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(0, 0, 20, 51); smooth: false }
-        // bg_small's bulge is centred at x = 130.5; the 69px centre piece keeps it whole
-        Image { x: 20; width: cap.cx - 35 - 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(20, 0, 76, 51); fillMode: Image.Stretch }
-        Image { x: cap.cx - 35; width: 69; height: 51; source: cap.bg; sourceClipRect: Qt.rect(96, 0, 69, 51); smooth: false }
-        Image { x: cap.cx + 34; width: cap.width - 20 - cap.cx - 34; height: 51; source: cap.bg; sourceClipRect: Qt.rect(165, 0, 83, 51); fillMode: Image.Stretch }
-        Image { x: cap.width - 20; width: 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(248, 0, 20, 51); smooth: false }
+        Item {      // capsule background; custom colors: recolored with the frame hue (cached)
+            anchors.fill: parent
+            layer.enabled: Theme.custom
+            layer.effect: MultiEffect { colorization: 0.8; colorizationColor: Theme.frameHue }
+            Image { x: 0; width: 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(0, 0, 20, 51); smooth: false }
+            // bg_small's bulge is centred at x = 130.5; the 69px centre piece keeps it whole
+            Image { x: 20; width: cap.cx - 35 - 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(20, 0, 76, 51); fillMode: Image.Stretch }
+            Image { x: cap.cx - 35; width: 69; height: 51; source: cap.bg; sourceClipRect: Qt.rect(96, 0, 69, 51); smooth: false }
+            Image { x: cap.cx + 34; width: cap.width - 20 - cap.cx - 34; height: 51; source: cap.bg; sourceClipRect: Qt.rect(165, 0, 83, 51); fillMode: Image.Stretch }
+            Image { x: cap.width - 20; width: 20; height: 51; source: cap.bg; sourceClipRect: Qt.rect(248, 0, 20, 51); smooth: false }
+        }
 
         Btn {
             visible: !mini.compact
@@ -230,6 +235,7 @@ Window {
         }
         SkinButton {
             id: playBtn
+            tinted: true
             x: cap.cx - 15; y: 10
             base: store.playing ? "playerbar/pause_31" : "playerbar/play_31"
             hasDisabled: false

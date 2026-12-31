@@ -45,30 +45,12 @@ fn download(skin: &Path) -> Result<(), String> {
     let tmp = parent.join("skin.download");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let tarball = tmp.join("wmpotify.tar.gz");
     let url = format!("https://codeload.github.com/Ingan121/WMPotify/tar.gz/{WMPOTIFY_REV}");
-    let ok = crate::engine::hidden("curl")
-        .args(["-fsSL", "--retry", "2", "-o"])
-        .arg(&tarball)
-        .arg(&url)
-        .status()
-        .map_err(|e| format!("curl is needed to download the skin: {e}"))?
-        .success();
-    if !ok {
-        return Err(format!("download failed: {url}"));
-    }
+    let data = crate::net::get(&url, None)?;
     let out = tmp.join("resources");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let member = format!("WMPotify-{WMPOTIFY_REV}/theme/src/resources");
-    let ok = crate::engine::hidden("tar")
-        .arg("-xzf")
-        .arg(&tarball)
-        .arg("-C")
-        .arg(&out)
-        .args(["--strip-components=4", &member])
-        .status()
-        .map_err(|e| format!("tar is needed to unpack the skin: {e}"))?
-        .success();
+    let ok = crate::net::untar_gz(&data, &out, Some(&member), 4).is_ok();
     if !ok || !ready(&out) {
         return Err("the downloaded archive did not contain the skin".into());
     }

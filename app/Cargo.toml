@@ -1,6 +1,6 @@
 [package]
 name = "wmpotify-native"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT"
 description = "Native Spotify client in Rust, rebuilt from the WMPotify Spicetify theme"
@@ -15,7 +15,15 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_full"] }
 socket2 = "0.6"
 sha2 = "0.10"
+# in-process HTTPS and unpacking (skin download, updater): no curl/tar child processes
+ureq = "3"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [build-dependencies]
 cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }

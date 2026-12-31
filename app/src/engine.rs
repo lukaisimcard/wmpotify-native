@@ -219,6 +219,11 @@ pub fn start_daemon() -> std::io::Result<()> {
     let mut c = base_cmd();
     c.arg("-d").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut child = c.spawn()?;
+    #[cfg(windows)]
+    {
+        remember_pid("engine.pid", child.id());
+        kill_with_app(&child);
+    }
     // Unix: the parent exits once the daemon has forked.
     // Windows: the engine itself keeps running in the background.
     if cfg!(unix) {
@@ -231,34 +236,98 @@ pub fn start_daemon() -> std::io::Result<()> {
 pub fn spawn_authenticate() -> std::io::Result<Child> {
     let mut c = base_cmd();
     c.arg("authenticate").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    c.spawn()
+    let child = c.spawn()?;
+    #[cfg(windows)]
+    remember_pid("signin.pid", child.id());
+    Ok(child)
 }
 
 /// Stop our engine daemon (matched by its config folder argument).
 pub fn stop_daemon() {
     let cfg = config_dir().to_string_lossy().to_string();
     if cfg!(windows) {
-        kill_engines_windows(" -d");
+        #[cfg(windows)]
+        stop_remembered("engine.pid");
         return;
     }
     let _ = Command::new("pkill").arg("-f").arg(format!("wmpotify-native-engine -c {cfg} -C .* -d")).status();
 }
 
-/// Windows has no pkill: stop our engine processes whose command line ends
-/// with `suffix` (the daemon or the sign-in helper).
-fn kill_engines_windows(suffix: &str) {
-    let script = format!(
-        "Get-CimInstance Win32_Process -Filter \"Name='{ENGINE}'\" | \
-         Where-Object {{ $_.CommandLine -like '*{suffix}' }} | \
-         ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
-    );
-    let _ = hidden("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status();
+/// Windows: the engine processes this app started are remembered by process
+/// id, so they can be stopped directly (no PowerShell, no taskkill).
+#[cfg(windows)]
+fn remember_pid(file: &str, pid: u32) {
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(file), pid.to_string());
+}
+
+/// Put the engine in a job object that Windows closes when this app exits
+/// (normally, by a crash or from Task Manager): the engine is then ended too,
+/// so nothing keeps running or playing once the window is gone.
+#[cfg(windows)]
+fn kill_with_app(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        AssignProcessToJobObject(job, child.as_raw_handle() as _);
+        // the job handle is deliberately kept open until the app exits
+    }
+}
+
+/// Stop the remembered process, but only if it is still our engine
+/// (a process id can be reused by an unrelated program).
+#[cfg(windows)]
+fn stop_remembered(file: &str) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, PROCESS_SYNCHRONIZE,
+    };
+    let path = data_dir().join(file);
+    let Some(pid) = std::fs::read_to_string(&path).ok().and_then(|s| s.trim().parse::<u32>().ok()) else {
+        return;
+    };
+    let _ = std::fs::remove_file(&path);
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() {
+            return;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ours = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0
+            && String::from_utf16_lossy(&buf[..len as usize])
+                .rsplit('\\')
+                .next()
+                .is_some_and(|name| name.eq_ignore_ascii_case(ENGINE));
+        if ours && TerminateProcess(h, 0) != 0 {
+            WaitForSingleObject(h, 3000);
+        }
+        CloseHandle(h);
+    }
 }
 
 /// Stop a sign-in helper left waiting from an earlier attempt (it holds the callback port).
 pub fn stop_authenticate() {
     if cfg!(windows) {
-        kill_engines_windows(" authenticate");
+        #[cfg(windows)]
+        stop_remembered("signin.pid");
         return;
     }
     let _ = Command::new("pkill").arg("-f").arg("wmpotify-native-engine -c .* authenticate").status();

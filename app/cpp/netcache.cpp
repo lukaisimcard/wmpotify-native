@@ -5,6 +5,7 @@
 #include <QtNetwork/QNetworkDiskCache>
 #include <QtQml/QQmlNetworkAccessManagerFactory>
 #include <QtQuick/QQuickWindow>
+#include <QtQuick/QSGRendererInterface>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dwmapi.h>
@@ -54,6 +55,14 @@ void setup_app_identity() {
 #endif
     // windows need an alpha channel so the glass areas can be see-through
     QQuickWindow::setDefaultAlphaBuffer(true);
+#ifdef Q_OS_WIN
+    // Qt draws with Direct3D 11 by default; its flip-model swap chain ignores
+    // the window's alpha, so DWM's blur behind the window never shows. OpenGL
+    // output keeps the alpha, which is how Aero glass works with Qt. It costs
+    // no more to draw. WMPOTIFY_D3D=1 switches back if a GPU driver has trouble.
+    if (!qEnvironmentVariableIsSet("WMPOTIFY_D3D"))
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#endif
 }
 
 // Where QML loads the skin bitmaps from (Theme.skin): the downloaded

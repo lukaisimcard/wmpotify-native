@@ -64,7 +64,7 @@ Web API requests.
 
 - **WMPotify Aero layout**: tab bar, the glass transport capsule, right-hand queue pane
 - **Light theme** and a glossy **black-and-white dark theme**
-- **See-through glass** player bar (KWin blur on KDE Plasma)
+- **See-through glass** player bar (KWin blur on KDE Plasma, Aero blur / Acrylic on Windows)
 - **Home, Search, Library** (playlists, albums, artists, Liked Songs, Top Tracks)
 - **Playlist, album and artist pages** with a blurred cover banner, cover thumbnails,
   in-list search and adjustable row size / spacing (*View* menu or `Ctrl` + scroll)
@@ -84,6 +84,8 @@ Web API requests.
   remove songs from your own playlists, song radio, recently played on Home
 - **Sleep timer**: stop after 15 to 60 minutes or at the end of the song
 - **Closes cleanly**: closing the window stops playback and the engine; nothing stays in the background
+- **Your colors**: accent, background and window frame colors with presets (Settings > Colors),
+  including a solid frame for systems without glass
 - **Updates itself**: checks GitHub for new versions and installs them after a checksum check
 - Opens straight to Home, with no splash screen
 

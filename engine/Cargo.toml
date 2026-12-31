@@ -14,7 +14,7 @@ edition = "2021"
 name = "spotify_player"
 version = "0.25.1"
 authors = ["Thang Pham <phamducthang1234@gmail.com>"]
-build = false
+build = "build.rs"
 autolib = false
 autobins = false
 autoexamples = false
@@ -361,3 +361,6 @@ unsafe_code = "deny"
 
 [patch.crates-io]
 souvlaki = { path = "vendor/souvlaki" }
+
+[build-dependencies]
+embed-resource = "3"

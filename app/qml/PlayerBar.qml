@@ -152,7 +152,11 @@ Item {
         height: 51
         x: Math.round((bar.width - width) / 2)
         y: 15
-        Image { source: Theme.img("playerbar/bg_large.png"); smooth: false }
+        Image {     // custom colors: recolored with the frame hue (drawn once, cached)
+            source: Theme.img("playerbar/bg_large.png"); smooth: false
+            layer.enabled: Theme.custom
+            layer.effect: MultiEffect { colorization: 0.8; colorizationColor: Theme.frameHue }
+        }
 
         SkinButton {
             x: 16; y: 13
@@ -207,6 +211,7 @@ Item {
         SkinButton {
             id: playBtn
             x: 179; y: 4
+            tinted: true
             base: store.playing ? "playerbar/pause" : "playerbar/play"
             tip: store.playing ? "Pause" : "Play"
             onClicked: store.playPause()

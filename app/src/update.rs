@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::engine::{self, hidden};
+use crate::engine;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -30,28 +30,17 @@ pub fn sums_name() -> &'static str {
     if cfg!(windows) { "SHA256SUMS-windows" } else { "SHA256SUMS-linux" }
 }
 
-/// GET `url` with curl (it follows redirects and sends a User-Agent, which
-/// GitHub's API requires). Returns the body as text.
+/// GET `url` (GitHub's API) and return the body as text.
 pub fn fetch(url: &str) -> Result<String, String> {
-    let out = hidden("curl")
-        .args(["-fsSL", "--max-time", "20", "-H", "Accept: application/vnd.github+json", url])
-        .output()
-        .map_err(|e| format!("curl is needed: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("could not reach {url}"));
-    }
-    String::from_utf8(out.stdout).map_err(|e| e.to_string())
+    let body = crate::net::get(url, Some("application/vnd.github+json"))?;
+    String::from_utf8(body).map_err(|e| e.to_string())
 }
 
 fn download(url: &str, to: &Path) -> Result<(), String> {
-    let ok = hidden("curl")
-        .args(["-fsSL", "--retry", "2", "-o"])
-        .arg(to)
-        .arg(url)
-        .status()
-        .map_err(|e| format!("curl is needed: {e}"))?
-        .success();
-    if ok { Ok(()) } else { Err("the download failed".into()) }
+    if let Some(path) = url.strip_prefix("file://") {   // testing aid
+        return std::fs::copy(path, to).map(|_| ()).map_err(|e| e.to_string());
+    }
+    crate::net::download(url, to)
 }
 
 fn sha256_hex(path: &Path) -> Result<String, String> {
@@ -91,17 +80,13 @@ pub fn install(asset_url: &str, sums_url: &str, asset: &str) -> Result<(), Strin
 
     let x = dir.join("x");
     std::fs::create_dir_all(&x).map_err(|e| e.to_string())?;
-    let ok = hidden("tar")
-        .arg(if cfg!(windows) { "-xf" } else { "-xzf" })
-        .arg(&pkg)
-        .arg("-C")
-        .arg(&x)
-        .status()
-        .map_err(|e| format!("tar is needed: {e}"))?
-        .success();
-    if !ok {
-        return Err("could not unpack the update".into());
-    }
+    let data = std::fs::read(&pkg).map_err(|e| e.to_string())?;
+    let unpacked = if asset.ends_with(".zip") {
+        crate::net::unzip(&data, &x)
+    } else {
+        crate::net::untar_gz(&data, &x, None, 0)
+    };
+    unpacked.map_err(|e| format!("could not unpack the update: {e}"))?;
     // the package has one top folder
     let top = std::fs::read_dir(&x)
         .map_err(|e| e.to_string())?

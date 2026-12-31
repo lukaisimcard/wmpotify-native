@@ -4,6 +4,7 @@
 mod backend;
 mod engine;
 mod skin;
+mod net;
 mod update;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
