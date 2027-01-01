@@ -112,6 +112,7 @@ Window {
         property var track: null          // { id, uri, name, artists, artistId, album, albumId, image, durationMs }
         property real progressMs: 0
         property real progressAt: 0       // Date.now() when progressMs was read
+        property real progressRate: 1     // clock speed while easing out a small drift
         property int volume: 70
         property bool shuffle: false
         property string repeat: "off"
@@ -121,6 +122,7 @@ Window {
         property real volumeHoldUntil: 0       // ms timestamps: real, an int overflows
         property real shuffleHoldUntil: 0      // ignore stale polls right after a shuffle change
         property real seekHoldUntil: 0
+        property real startHoldUntil: 0        // a clicked song is shown before the engine reports it
 
         // library
         property var playlists: []
@@ -528,27 +530,56 @@ Window {
             if (pollBusy || backend.engineState !== "ready")
                 return;
             pollBusy = true;
+            var sentAt = Date.now();
             request({ Get: { Key: "Playback" } }, function (ok, p) {
                 pollBusy = false;
                 if (!ok) {
                     return;
                 }
-                applyPlayback(p);
+                applyPlayback(p, sentAt);
             });
         }
 
-        function applyPlayback(p) {
+        // Set the local playback clock from a poll without it ever running
+        // backwards: a small difference (the reply's travel time, timer
+        // jitter) is eased out over the next two seconds by running the clock
+        // a little faster or slower. Only a real jump (seek, pause, resume,
+        // new song, more than 1.5 s off) snaps it.
+        function syncClock(reportedMs, nowPlaying, sentAt, newSong) {
+            var now = Date.now();
+            // the engine read the position about half way through the round trip
+            var at = sentAt ? (sentAt + now) / 2 : now;
+            var target = reportedMs + (nowPlaying ? now - at : 0);
+            var shown = position();
+            var err = target - shown;
+            if (!nowPlaying || !playing || newSong || Math.abs(err) > 1500) {
+                progressMs = target;
+                progressRate = 1;
+            } else {
+                progressMs = shown;
+                progressRate = Math.max(0.85, Math.min(1.15, 1 + err / 2000));
+            }
+            progressAt = now;
+        }
+
+        function applyPlayback(p, sentAt) {
             if (!p || typeof p !== "object") {
                 hasPlayback = false;
                 playing = false;
                 return;
             }
+            // the engine still reports the previous song for a moment after a click
+            if (Date.now() < startHoldUntil && (!p.item || Theme.bareId(p.item.id) !== lastTrackId))
+                return;
+            startHoldUntil = 0;
             hasPlayback = true;
-            playing = !!p.is_playing;
+            var nowPlaying = !!p.is_playing;
             if (Date.now() > seekHoldUntil) {
-                progressMs = p.progress_ms !== undefined && p.progress_ms !== null ? p.progress_ms : 0;
-                progressAt = Date.now();
+                var rep = p.progress_ms !== undefined && p.progress_ms !== null ? p.progress_ms : 0;
+                var newId = p.item ? Theme.bareId(p.item.id) : "";
+                syncClock(rep, nowPlaying, sentAt, newId !== "" && newId !== Theme.bareId(lastTrackId));
             }
+            playing = nowPlaying;
             if (Date.now() > shuffleHoldUntil)
                 shuffle = !!p.shuffle_state;
             repeat = p.repeat_state || "off";
@@ -569,13 +600,18 @@ Window {
                 lastTrackId = t.id;
                 track = t;
                 refreshQueue();
+            } else if (track && ((!track.image && t.image) || !track.durationMs)) {
+                track = t;                       // fill in what a clicked row lacked
             }
         }
 
         function position() {
             if (!playing)
                 return progressMs;
-            return Math.min(track ? track.durationMs : 0, progressMs + (Date.now() - progressAt));
+            var el = Math.max(0, Date.now() - progressAt);
+            var eased = Math.min(el, 2000);       // the drift correction lasts 2 s at most
+            var p = progressMs + eased * progressRate + (el - eased);
+            return Math.min(track ? track.durationMs : 0, p);
         }
 
         function cmd(c, after) {
@@ -603,9 +639,10 @@ Window {
                 playUris(liked, 0);
                 return;
             }
-            playing = !playing;
             progressMs = position();
             progressAt = Date.now();
+            progressRate = 1;
+            playing = !playing;
             cmd("PlayPause");
         }
         function stop() {
@@ -616,6 +653,7 @@ Window {
         function skipReset() {
             progressMs = 0;
             progressAt = Date.now();
+            progressRate = 1;
             seekHoldUntil = Date.now() + 800;
             refreshLater.restart();
         }
@@ -740,7 +778,7 @@ Window {
             for (var i = 0; i < list.length && uris.length < 1000; i++)
                 if (list[i].id !== track.id)
                     uris.push(list[i].uri);
-            var pos = Math.max(0, Math.round(progressMs + (playing ? Date.now() - progressAt : 0)));
+            var pos = Math.max(0, Math.round(position()));
             cmd({ StartUris: { uris: uris, offset_uri: track.uri, seek_ms: pos, paused: !playing } });
             if (deviceName !== "" && deviceName !== localName) {   // another device starts at 0
                 seekBack.ms = pos;
@@ -770,6 +808,7 @@ Window {
         function seekTo(ms) {
             progressMs = ms;
             progressAt = Date.now();
+            progressRate = 1;
             seekHoldUntil = Date.now() + 1500;
             cmd({ SeekTo: Math.round(ms) });
         }
@@ -777,6 +816,25 @@ Window {
             volume = v;
             volumeHoldUntil = Date.now() + 2500;
             cmd({ Volume: { percent: v, is_offset: false } });
+        }
+        // while the slider is dragged: heard at once, at most one request per 60 ms
+        property int pendingVol: -1
+        function setVolumeLive(v) {
+            volume = v;
+            volumeHoldUntil = Date.now() + 2500;
+            pendingVol = v;
+            if (!volThrottle.running) {
+                sendVolume();
+                volThrottle.start();
+            }
+        }
+        function sendVolume() {
+            if (pendingVol < 0)
+                return false;
+            var v = pendingVol;
+            pendingVol = -1;
+            request({ Playback: { Volume: { percent: v, is_offset: false } } }, function () {});
+            return true;
         }
         property int premute: 70
         function toggleMute() {
@@ -817,6 +875,20 @@ Window {
             for (var i = start; i < end; i++)
                 uris.push(list[i].uri);
             cmd({ StartUris: { uris: uris, offset_uri: list[index] ? list[index].uri : null } });
+            // show the new song at once; the engine's report confirms it shortly
+            var row = list[index];
+            if (row && row.id) {
+                track = row;
+                lastTrackId = row.id;
+                playing = true;
+                hasPlayback = true;
+                progressMs = 0;
+                progressAt = Date.now();
+                progressRate = 1;
+                seekHoldUntil = Date.now() + 1200;
+                startHoldUntil = Date.now() + 4000;
+                refreshQueue();
+            }
             say("Starting\u2026");
         }
         function addToQueue(row) {
@@ -891,6 +963,11 @@ Window {
         interval: store.playing ? 1000 : 3000
         triggeredOnStart: true
         onTriggered: store.pollPlayback()
+    }
+    Timer {
+        id: volThrottle
+        interval: 60
+        onTriggered: if (store.sendVolume()) restart()
     }
     Timer {
         id: refreshSoon

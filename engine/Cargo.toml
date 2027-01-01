@@ -366,6 +366,7 @@ unsafe_code = "deny"
 
 [patch.crates-io]
 souvlaki = { path = "vendor/souvlaki" }
+librespot-playback = { path = "vendor/librespot-playback" }
 
 [build-dependencies]
 embed-resource = "3"

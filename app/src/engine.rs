@@ -244,6 +244,15 @@ pub fn start_daemon() -> std::io::Result<()> {
     c.arg("-d").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // the engine exits by itself once this app process is gone (parent_watch.rs)
     c.env("WMPOTIFY_PARENT_PID", std::process::id().to_string());
+    #[cfg(windows)]
+    {
+        // Above-normal priority: with the shorter audio buffer, this keeps the
+        // sound from stuttering when something else loads the CPU.
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
+        c.creation_flags(CREATE_NO_WINDOW | ABOVE_NORMAL_PRIORITY_CLASS);
+    }
     let mut child = c.spawn()?;
     #[cfg(windows)]
     {

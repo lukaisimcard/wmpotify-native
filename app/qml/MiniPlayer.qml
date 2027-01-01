@@ -22,7 +22,10 @@ Window {
     readonly property bool compact: width < (card ? 384 : 660)
     readonly property bool showText: !card && cap.x - (art.x + art.width + 8) >= 70
     readonly property bool showExtras: card || mini.width - (cap.x + cap.width) >= 64
-    flags: Qt.Window | Qt.WindowStaysOnTopHint
+    // Every frame part is named: on Windows a window that only asks for
+    // "stay on top" gets no caption or border at all.
+    flags: Qt.Window | Qt.WindowStaysOnTopHint | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+           | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
     color: "transparent"
     title: store.playing && store.track ? store.track.name + " - wmpotify-native" : "wmpotify-native"
 
@@ -32,7 +35,15 @@ Window {
     function tick() {
         frac = store.track && store.track.durationMs > 0 ? Math.min(1, store.position() / store.track.durationMs) : 0;
     }
-    Timer { interval: 500; running: mini.visible && store.playing; repeat: true; onTriggered: mini.tick() }
+    Timer {                              // lands just after each whole second
+        interval: 500
+        running: mini.visible && store.playing
+        repeat: true
+        onTriggered: {
+            mini.tick();
+            interval = Math.max(40, Math.min(500, 1000 - (store.position() % 1000) + 8));
+        }
+    }
     Connections {
         target: store
         function onProgressMsChanged() { mini.tick(); }
@@ -41,6 +52,13 @@ Window {
 
     // glass
     Rectangle { anchors.fill: parent; color: Theme.glassTint }
+    // drag the window by any empty part of the glass (controls sit on top)
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        onPressed: mini.startSystemMove()
+        onDoubleClicked: mini.restore()
+    }
     Rectangle {
         width: parent.width
         height: parent.height * 0.48
@@ -271,8 +289,8 @@ Window {
                 hoverEnabled: true
                 property real dragV: 0
                 function f(mx) { return Math.max(0, Math.min(1, (mx - 7) / (vol.width - 2))); }
-                onPressed: (m) => dragV = f(m.x)
-                onPositionChanged: (m) => { if (pressed) dragV = f(m.x); }
+                onPressed: (m) => { dragV = f(m.x); store.setVolumeLive(Math.round(dragV * 100)); }
+                onPositionChanged: (m) => { if (pressed) { dragV = f(m.x); store.setVolumeLive(Math.round(dragV * 100)); } }
                 onReleased: (m) => store.setVolume(Math.round(f(m.x) * 100))
                 onWheel: (w) => store.setVolume(Math.max(0, Math.min(100, store.volume + (w.angleDelta.y > 0 ? 5 : -5))))
             }

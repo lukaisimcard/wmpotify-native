@@ -9,11 +9,18 @@ Item {
     height: 70                         // 60px bar plus the seek track above it
 
     property real pos: 0
+    // Ticks at least 4x a second for the seek bar, and lands just after each
+    // whole second so the time text changes on the beat, not up to 250 ms late.
     Timer {
+        id: posTick
         interval: 250
         running: store.playing && bar.visible
         repeat: true
-        onTriggered: bar.pos = store.position()
+        onTriggered: {
+            var p = store.position();
+            bar.pos = p;
+            interval = Math.max(40, Math.min(250, 1000 - (p % 1000) + 8));
+        }
     }
     Connections {
         target: store
@@ -251,8 +258,8 @@ Item {
                 hoverEnabled: true
                 property real dragV: 0
                 function f(mx) { return Math.max(0, Math.min(1, (mx - 7) / (vol.width - 2))); }
-                onPressed: (m) => dragV = f(m.x)
-                onPositionChanged: (m) => { if (pressed) dragV = f(m.x); }
+                onPressed: (m) => { dragV = f(m.x); store.setVolumeLive(Math.round(dragV * 100)); }
+                onPositionChanged: (m) => { if (pressed) { dragV = f(m.x); store.setVolumeLive(Math.round(dragV * 100)); } }
                 onReleased: (m) => store.setVolume(Math.round(f(m.x) * 100))
                 onWheel: (w) => store.setVolume(Math.max(0, Math.min(100, store.volume + (w.angleDelta.y > 0 ? 5 : -5))))
             }

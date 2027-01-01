@@ -8,7 +8,7 @@ everyone involved.
 | [WMPotify](https://github.com/Ingan121/WMPotify) | Ingan121 | The original Spicetify theme this app recreates: layout, sizes, colours and behaviour were rebuilt from its stylesheets | MIT (code) |
 | WMPotify skin images (`theme/src/resources`) | derived from Windows Media Player (Microsoft) by Ingan121 | Buttons, tabs, capsule and icons. **Not included** in this repository or its releases; downloaded at first run from the WMPotify repository onto the user's computer | Not open source (listed in WMPotify's `.licignore`) |
 | [spotify_player](https://github.com/aome510/spotify-player) | Thang Pham (aome510) | Playback engine; `engine/` is a modified copy of version 0.25.1 | MIT, see `engine/LICENSE` |
-| [librespot](https://github.com/librespot-org/librespot) | librespot contributors | Spotify streaming and Spotify Connect, used by the engine | MIT |
+| [librespot](https://github.com/librespot-org/librespot) | librespot contributors | Spotify streaming and Spotify Connect, used by the engine; `engine/vendor/librespot-playback` is a modified copy of librespot-playback 0.8.0 (shorter audio buffers) | MIT, see `engine/vendor/librespot-playback/LICENSE` |
 | [souvlaki](https://github.com/Sinono3/souvlaki) | Aldo Acevedo (Sinono3) | MPRIS / media keys; `engine/vendor/souvlaki` is a modified copy of 0.8.3 | MIT, see `engine/vendor/souvlaki/LICENSE` |
 | [ncspot](https://github.com/hrkfdn/ncspot) | Henrik Friedrichsen and contributors | The engine signs in with ncspot's public Spotify client ID, as spotify_player does | BSD-2-Clause |
 | [rspotify](https://github.com/ramsayleung/rspotify) | Ramsay Leung and contributors | Spotify Web API client, used by the engine | MIT |

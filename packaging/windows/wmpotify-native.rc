@@ -4,8 +4,8 @@ IDI_ICON1 ICON "wmpotify-native.ico"
 
 // Version information shown in the file's Properties > Details.
 1 VERSIONINFO
-FILEVERSION     0,3,5,0
-PRODUCTVERSION  0,3,5,0
+FILEVERSION     0,3,6,0
+PRODUCTVERSION  0,3,6,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -18,12 +18,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "lukaisimcard"
             VALUE "FileDescription",  "wmpotify-native music player"
-            VALUE "FileVersion",      "0.3.5"
+            VALUE "FileVersion",      "0.3.6"
             VALUE "InternalName",     "wmpotify-native"
             VALUE "LegalCopyright",   "MIT License. Open source: github.com/lukaisimcard/wmpotify-native"
             VALUE "OriginalFilename", "wmpotify-native.exe"
             VALUE "ProductName",      "wmpotify-native"
-            VALUE "ProductVersion",   "0.3.5"
+            VALUE "ProductVersion",   "0.3.6"
         END
     END
     BLOCK "VarFileInfo"
