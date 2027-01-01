@@ -40,6 +40,13 @@ fn main() {
         .cpp_file("cpp/netcache.cpp");
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     if windows {
+        // The QML is compiled to C++; MSVC reads sources as the ANSI code page
+        // unless told otherwise, which turns text like "\u2022" into "â€¢".
+        let builder = if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            unsafe { builder.cc_builder(|cc| { cc.flag("/utf-8"); }) }
+        } else {
+            builder
+        };
         // blur-behind via user32 (looked up at run time); app icon for the .exe
         builder.build();
         println!("cargo:rustc-link-lib=user32");
